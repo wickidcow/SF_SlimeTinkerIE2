@@ -57,6 +57,7 @@ public class SlimeTinker extends JavaPlugin implements SlimefunAddon {
         getLogger().info("             SlimeTinker2              ");
         getLogger().info(" Original by Sefiraat - IE2/Gugu fork ");
         getLogger().info("########################################");
+        getLogger().info("Keep tinkering! | Maintained by wickidcow");
 
         ItemGroups.set(this);
         Materials.set(this);

@@ -36,8 +36,19 @@ cast_expected = cast_expected.replace('public final class Casts {\n', 'public fi
 cast_expected = cast_expected.replace('ChatColor.WHITE', 'LEGACY_WHITE')
 cast_expected = cast_expected.replace('Bukkit LEGACY_WHITE.toString()', 'Bukkit ChatColor.WHITE.toString()')
 assert Path(CASTS).read_bytes() == cast_expected.encode(), 'Non-cast-lore change'
+# Permit only the reviewed startup INFO notice; retain the exact historic
+# source boundary for every other byte of this class and the item checks above.
+MAIN = 'src/main/java/io/github/sefiraat/slimetinker/SlimeTinker.java'
+main_source = old(MAIN)
+assert blob(main_source) == '7360bd89277e268eeaced8c56dd93077ddd5d806'
+main_anchor = ('        getLogger().info(" Original by Sefiraat - IE2/Gugu fork ");\n'
+               '        getLogger().info("########################################");\n')
+assert main_source.decode().count(main_anchor) == 1
+main_expected = main_source.decode().replace(main_anchor, main_anchor +
+    '        getLogger().info("✦ 🛠 Loading SlimeTinker IE2... ✦ | Maintained by wickidcow");\n')
+assert Path(MAIN).read_bytes() == main_expected.encode(), 'Non-branding SlimeTinker change'
 changed = subprocess.check_output(['git', 'diff', '--name-only', BASE, 'HEAD', '--', 'src/main']).decode().splitlines()
-assert set(changed) == {PATH, HELPER, CASTS}, ('Unexpected production/resource changes', changed)
+assert set(changed) == {PATH, HELPER, CASTS, MAIN}, ('Unexpected production/resource changes', changed)
 ns = {'m': 'http://maven.apache.org/POM/4.0.0'}
 before, after = ET.fromstring(old('pom.xml')), ET.parse('pom.xml').getroot()
 for name in ('groupId', 'artifactId', 'licenses', 'developers', 'scm', 'distributionManagement', 'profiles'):
@@ -49,4 +60,4 @@ for node in before.findall('m:dependencies/m:dependency', ns):
         continue
     matching = [d for d in after.findall('m:dependencies/m:dependency', ns) if d.findtext('m:groupId', namespaces=ns) == group and d.findtext('m:artifactId', namespaces=ns) == artifact]
     assert len(matching) == 1 and ET.tostring(node) == ET.tostring(matching[0]), ('Changed dependency', group, artifact)
-print('Only pinned item-presentation and byte-exact cast white-lore boundaries changed; runtime identities, resources, dependencies and credits retained.')
+print('Only pinned item-presentation, byte-exact cast white-lore and exact startup notice changed; runtime identities, resources, dependencies and credits retained.')

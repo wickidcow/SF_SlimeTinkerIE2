@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VERSION: '2.0.7'
-  OUTPUT_NAME: SF_SlimeTinker2.0.7.jar
+  VERSION: '2.0.8'
+  OUTPUT_NAME: SF_SlimeTinker2.0.8.jar
 
 jobs:
   build:
@@ -32,7 +32,7 @@ jobs:
           java-version: '25'
           distribution: temurin
           cache: maven
-      - name: Install checksum-verified Apache Maven 3.10.0
+      - name: Install checksum-verified Apache Maven 3.10.2
         run: bash scripts/install_maven_3_10.sh
       - name: Assert historical same-version publisher is disabled
         run: |
@@ -50,7 +50,7 @@ jobs:
           mkdir -p evidence dist
           SF_ARGS=(-Dslimefun.groupId=com.github.wickidcow -Dslimefun.artifactId=Slimefun-Legacy -Dslimefun.version=4.1.63)
           # Rebuild the distributable LAST against the oldest supported API.
-          for API in 26.2.build.123-stable 26.3-rc-3.build.1-alpha 1.21.11-R0.1-SNAPSHOT; do
+          for API in 26.2.build.123-stable 26.3.build.270-stable 1.21.11-R0.1-SNAPSHOT; do
             mvn -B -ntp clean verify "${SF_ARGS[@]}" -Dpaper.version="$API" -Dmaven.compiler.release=21 2>&1 | tee "evidence/build-$API.log"
             mkdir -p "evidence/tests-$API"
             cp target/surefire-reports/TEST-*.xml "evidence/tests-$API/"

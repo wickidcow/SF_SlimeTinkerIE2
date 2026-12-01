@@ -81,6 +81,12 @@ runtime_pins.update({
     "src/main/java/io/github/sefiraat/slimetinker/events/TickEvents.java": "00471f6133158b206eed3925435e5ff0559c4c7d",
     "src/main/java/io/github/sefiraat/slimetinker/events/PlayerDamagedEvents.java": "8d01015f3821dd149257019c61e3d8a339d31a9d"
 })
+# Phase 2b: route displaced visual effects to their location owner.
+runtime_pins.update({
+    "src/main/java/io/github/sefiraat/slimetinker/events/TickEvents.java": "d55f22ea16a258d616d69db6f17a876ebb438c59",
+    "src/main/java/io/github/sefiraat/slimetinker/runnables/TrailTick.java": "380116caabdb6f2f80835d17f12160ddf6095ee2",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedParticles.java": "3c3bea454d1be9736ed1fd8f07db62f071385aff"
+})
 for path, expected in runtime_pins.items():
     assert blob(Path(path).read_bytes()) == expected, ('Unreviewed runtime change', path)
 assert set(changed) == {PATH, HELPER, CASTS, TRAIL_HELPER} | set(runtime_pins), ('Unexpected production/resource changes', changed)
@@ -96,4 +102,4 @@ for node in before.findall('m:dependencies/m:dependency', ns):
         continue
     matching = [d for d in after.findall('m:dependencies/m:dependency', ns) if d.findtext('m:groupId', namespaces=ns) == group and d.findtext('m:artifactId', namespaces=ns) == artifact]
     assert len(matching) == 1 and ET.tostring(node) == ET.tostring(matching[0]), ('Changed dependency', group, artifact)
-print('Pinned historical item presentation and reviewed scheduler phases 1 and 2a; identities, resources, dependencies and credits retained.')
+print('Pinned historical item presentation and reviewed scheduler phases 1, 2a and 2b; identities, resources, dependencies and credits retained.')

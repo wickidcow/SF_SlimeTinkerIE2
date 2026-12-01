@@ -5,7 +5,7 @@ import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.entity.Player;
-import io.github.sefiraat.slimetinker.SlimeTinker;
+import io.github.sefiraat.slimetinker.utils.OwnedParticles;
 import org.bukkit.util.Vector;
 
 import javax.annotation.Nonnull;
@@ -42,12 +42,7 @@ public class TrailTick {
             double z = ThreadLocalRandom.current().nextDouble(-0.5, 0.5);
             Location spawnLocation = backLocation.clone().add(x, y, z);
             Particle.DustOptions dust = p ? dustOptionsG : dustOptionsW;
-            Runnable spawn = () -> spawnLocation.getWorld().spawnParticle(Particle.DUST, spawnLocation, 1, dust);
-            if (Bukkit.isOwnedByCurrentRegion(spawnLocation)) {
-                spawn.run();
-            } else {
-                Bukkit.getRegionScheduler().execute(SlimeTinker.getInstance(), spawnLocation, spawn);
-            }
+            OwnedParticles.spawn(Particle.DUST, spawnLocation, 1, dust);
         }
     }
 

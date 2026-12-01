@@ -40,8 +40,14 @@ jobs:
           python3 scripts/check_legacy_publish_guard.py .github/workflows/build.yml
       - name: Verify narrow 2.0.7 source-preservation boundary
         run: python3 scripts/verify_presentation_scope.py
+      - name: Verify pinned API download retry contract
+        run: python3 -m unittest discover -s scripts -p 'test_release_api_download.py' -v
       - name: Install verified compile-only release APIs
-        run: bash scripts/install_release_apis.sh
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          bash scripts/install_release_apis.sh 2>&1 | tee evidence/install-release-apis.log
       - name: Verify source version and run all tests across supported APIs
         shell: bash
         run: |

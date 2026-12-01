@@ -13,7 +13,7 @@ import org.bukkit.block.data.Lightable;
 import org.bukkit.block.data.Powerable;
 import org.bukkit.entity.Player;
 
-import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -23,7 +23,7 @@ public final class BlockUtils {
         throw new IllegalStateException("Utility class");
     }
 
-    private static final Map<Location, Boolean> STATE_MAP = new HashMap<>();
+    private static final Map<Location, Boolean> STATE_MAP = new ConcurrentHashMap<>();
 
     public static boolean isValidBreakEvent(Block block, Player player) {
         return !isPlaced(block)

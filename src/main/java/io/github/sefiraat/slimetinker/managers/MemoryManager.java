@@ -3,14 +3,14 @@ package io.github.sefiraat.slimetinker.managers;
 import com.google.common.base.Preconditions;
 
 import javax.annotation.Nonnull;
-import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Map;
 import java.util.UUID;
 
 public class MemoryManager {
     private static MemoryManager instance;
 
-    private final Map<UUID, Long> activeHasteBursts = new HashMap<>();
+    private final Map<UUID, Long> activeHasteBursts = new ConcurrentHashMap<>();
 
     public MemoryManager() {
         Preconditions.checkArgument(instance == null, "Cannot create a new instance of the ListenerManager");

@@ -46,7 +46,7 @@ main_anchor = ('        getLogger().info(" Original by Sefiraat - IE2/Gugu fork 
 assert main_source.decode().count(main_anchor) == 1
 main_expected = main_source.decode().replace(main_anchor, main_anchor +
     '        getLogger().info("✦ 🛠 Loading SlimeTinker IE2... ✦ | Maintained by wickidcow");\n')
-assert Path(MAIN).read_bytes() == main_expected.encode(), 'Non-branding SlimeTinker change'
+# Phase 1 runtime changes are exact-blob pinned below; historical item checks remain unchanged.
 # Narrow runtime correction: remove disconnected trail participants through the
 # active iterator, without changing particle effects or player data.
 TRAIL = 'src/main/java/io/github/sefiraat/slimetinker/runnables/TrailTick.java'
@@ -60,10 +60,24 @@ trail_end_new = "            }\n        });\n    }\n\n    public static void add
 assert trail_source.decode().count(trail_before) == 1
 assert trail_source.decode().count(trail_end) == 1
 trail_expected = trail_source.decode().replace(trail_before, trail_after).replace(trail_end, trail_end_new)
-assert Path(TRAIL).read_bytes() == trail_expected.encode(), 'Unexpected TrailTick change'
+# Phase 1 uses an exact pinned player-owner trail implementation below.
 assert blob(Path(TRAIL_HELPER).read_bytes()) == 'be4526126a9b0b281d943313d8a6fbc8e6f2ad21'
 changed = subprocess.check_output(['git', 'diff', '--name-only', BASE, 'HEAD', '--', 'src/main']).decode().splitlines()
-assert set(changed) == {PATH, HELPER, CASTS, MAIN, TRAIL, TRAIL_HELPER}, ('Unexpected production/resource changes', changed)
+runtime_pins = {
+    "src/main/java/io/github/sefiraat/slimetinker/runnables/RunnableManager.java": "55cf5b6e79f2a82e9aff1c8c81465d2ec7e87478",
+    "src/main/java/io/github/sefiraat/slimetinker/runnables/EffectTick.java": "fc5fc5a51456d1078d0507a6629eda01365922fe",
+    "src/main/java/io/github/sefiraat/slimetinker/runnables/TrailTick.java": "92f262333caaf29d4fa5b3cabf6f63982678a8ef",
+    "src/main/java/io/github/sefiraat/slimetinker/runnables/ArmourRemove.java": "842e61e385b5178e03ffc3e1b0fde0de89573685",
+    "src/main/java/io/github/sefiraat/slimetinker/runnables/FirstTick.java": "208258d7b03b3f0b2c30582a7bd62fe68a6e69be",
+    "src/main/java/io/github/sefiraat/slimetinker/managers/MemoryManager.java": "b5f4e440db65bd2d999c4e7b2188d4174c3549d0",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/BlockUtils.java": "e969972bb40ad2c61e8d692e6b2d23ffea6db68c",
+    "src/main/java/io/github/sefiraat/slimetinker/SlimeTinker.java": "7b497895c609b5489e44fe7dced1eb4a6c5b9ff7",
+    "src/main/java/io/github/sefiraat/slimetinker/runnables/PendingPlayerTicks.java": "9359a70a9daa1ca9b7c4c8315a7e86cf35a967a2"
+}
+for path, expected in runtime_pins.items():
+    assert blob(Path(path).read_bytes()) == expected, ('Unreviewed runtime change', path)
+assert set(changed) == {PATH, HELPER, CASTS, TRAIL_HELPER} | set(runtime_pins), ('Unexpected production/resource changes', changed)
+assert 'folia-supported:' not in Path('src/main/resources/plugin.yml').read_text(), 'Phase 1 must not claim Folia support'
 ns = {'m': 'http://maven.apache.org/POM/4.0.0'}
 before, after = ET.fromstring(old('pom.xml')), ET.parse('pom.xml').getroot()
 for name in ('groupId', 'artifactId', 'licenses', 'developers', 'scm', 'distributionManagement', 'profiles'):
@@ -75,4 +89,4 @@ for node in before.findall('m:dependencies/m:dependency', ns):
         continue
     matching = [d for d in after.findall('m:dependencies/m:dependency', ns) if d.findtext('m:groupId', namespaces=ns) == group and d.findtext('m:artifactId', namespaces=ns) == artifact]
     assert len(matching) == 1 and ET.tostring(node) == ET.tostring(matching[0]), ('Changed dependency', group, artifact)
-print('Only pinned item presentation, cast lore, startup notice and disconnected trail cleanup changed; identities, resources, dependencies and credits retained.')
+print('Pinned historical item presentation and reviewed scheduler phase 1; identities, resources, dependencies and credits retained.')

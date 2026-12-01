@@ -70,15 +70,18 @@ public class SlimeTinker extends JavaPlugin implements SlimefunAddon {
 
         traitManager = new TraitManager();
         tinkerMaterialManager = new TinkerMaterialManager();
-        runnableManager = new RunnableManager();
         dispatchManager = new DispatchManager();
         memoryManager = new MemoryManager();
 
         this.listenerManager = new ListenerManager(this, this.getServer().getPluginManager());
+        runnableManager = new RunnableManager();
     }
 
     @Override
     public void onDisable() {
+        if (runnableManager != null) {
+            runnableManager.stop();
+        }
         saveConfig();
         instance = null;
     }

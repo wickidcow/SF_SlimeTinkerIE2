@@ -13,6 +13,7 @@ import io.github.sefiraat.slimetinker.utils.ItemUtils;
 import io.github.sefiraat.slimetinker.utils.Keys;
 import io.github.sefiraat.slimetinker.utils.OwnedParticles;
 import io.github.sefiraat.slimetinker.utils.OwnedTargets;
+import io.github.sefiraat.slimetinker.utils.OwnedItemPulls;
 import io.github.sefiraat.slimetinker.utils.WorldUtils;
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 import io.github.thebusybiscuit.slimefun4.libraries.dough.data.persistent.PersistentDataAPI;
@@ -98,11 +99,11 @@ public final class TickEvents {
     }
 
     public static void binderTwistingVine(EventFriend friend) {
-        for (Entity entity : friend.getPlayer().getNearbyEntities(5, 5, 5)) {
-            if (entity instanceof Item) {
-                Location eLoc = entity.getLocation();
-                Location pLoc = friend.getPlayer().getLocation();
-                entity.teleport(WorldUtils.getMid(eLoc.getWorld(), eLoc.getX(), eLoc.getY(), eLoc.getZ(), pLoc.getX(), pLoc.getY(), pLoc.getZ()));
+        Player player = friend.getPlayer();
+        Location origin = player.getLocation();
+        for (Entity entity : player.getNearbyEntities(5, 5, 5)) {
+            if (entity instanceof Item item) {
+                OwnedItemPulls.pull(player, item, 5, origin, true);
             }
         }
     }
@@ -159,9 +160,11 @@ public final class TickEvents {
     }
 
     public static void rodMagnesium(EventFriend friend) {
-        for (Entity entity : friend.getPlayer().getNearbyEntities(10, 10, 10)) {
-            if (entity instanceof Item && ThreadLocalRandom.current().nextInt(1, 3) == 1) {
-                entity.teleport(friend.getPlayer().getLocation());
+        Player player = friend.getPlayer();
+        Location origin = player.getLocation();
+        for (Entity entity : player.getNearbyEntities(10, 10, 10)) {
+            if (entity instanceof Item item && ThreadLocalRandom.current().nextInt(1, 3) == 1) {
+                OwnedItemPulls.pull(player, item, 10, origin, false);
             }
         }
     }
@@ -255,11 +258,11 @@ public final class TickEvents {
     }
 
     public static void rodSingMagnesium(EventFriend friend) {
-        for (Entity entity : friend.getPlayer().getNearbyEntities(10, 10, 10)) {
-            if (entity instanceof Item) {
-                Location eLoc = entity.getLocation();
-                Location pLoc = friend.getPlayer().getLocation();
-                entity.teleport(WorldUtils.getMid(eLoc.getWorld(), eLoc.getX(), eLoc.getY(), eLoc.getZ(), pLoc.getX(), pLoc.getY(), pLoc.getZ()));
+        Player player = friend.getPlayer();
+        Location origin = player.getLocation();
+        for (Entity entity : player.getNearbyEntities(10, 10, 10)) {
+            if (entity instanceof Item item) {
+                OwnedItemPulls.pull(player, item, 10, origin, true);
             }
         }
     }
@@ -386,11 +389,11 @@ public final class TickEvents {
     }
 
     public static void gambesonTwistingWines(EventFriend friend) {
-        for (Entity entity : friend.getPlayer().getNearbyEntities(5, 5, 5)) {
-            if (entity instanceof Item) {
-                Location eLoc = entity.getLocation();
-                Location pLoc = friend.getPlayer().getLocation();
-                entity.teleport(WorldUtils.getMid(eLoc.getWorld(), eLoc.getX(), eLoc.getY(), eLoc.getZ(), pLoc.getX(), pLoc.getY(), pLoc.getZ()));
+        Player player = friend.getPlayer();
+        Location origin = player.getLocation();
+        for (Entity entity : player.getNearbyEntities(5, 5, 5)) {
+            if (entity instanceof Item item) {
+                OwnedItemPulls.pull(player, item, 5, origin, true);
             }
         }
     }
@@ -518,10 +521,11 @@ public final class TickEvents {
         int neg = friend.getNegativity();
         int range = (pos + neg) - Math.abs(pos - neg);
         if (range > 0) {
-            for (Entity entity : friend.getPlayer().getNearbyEntities(range, range, range)) {
-                if (entity instanceof Item) {
-                    Location pLoc = friend.getPlayer().getLocation();
-                    entity.teleport(pLoc);
+            Player player = friend.getPlayer();
+            Location origin = player.getLocation();
+            for (Entity entity : player.getNearbyEntities(range, range, range)) {
+                if (entity instanceof Item item) {
+                    OwnedItemPulls.pull(player, item, range, origin, false);
                 }
             }
         }

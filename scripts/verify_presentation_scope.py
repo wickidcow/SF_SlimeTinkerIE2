@@ -92,6 +92,11 @@ runtime_pins.update({
     "src/main/java/io/github/sefiraat/slimetinker/events/TickEvents.java": "b6d80687a8c53cc9fdb72b77f4f9cbc2a2ce7345",
     "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedTargets.java": "ccba041b2f51692274e80b828076ecb142774b96"
 })
+# Phase 2d: redstone cleanup checks the player owner and restores each block owner.
+runtime_pins.update({
+    "src/main/java/io/github/sefiraat/slimetinker/events/TickEvents.java": "672e046022e2b2f728bfc90744c3e1a8e782aba2",
+    "src/main/java/io/github/sefiraat/slimetinker/runnables/event/RemovePoweredState.java": "a39d4426f913a96b0994abe08c5efdeed8d02375"
+})
 for path, expected in runtime_pins.items():
     assert blob(Path(path).read_bytes()) == expected, ('Unreviewed runtime change', path)
 assert set(changed) == {PATH, HELPER, CASTS, TRAIL_HELPER} | set(runtime_pins), ('Unexpected production/resource changes', changed)
@@ -107,4 +112,4 @@ for node in before.findall('m:dependencies/m:dependency', ns):
         continue
     matching = [d for d in after.findall('m:dependencies/m:dependency', ns) if d.findtext('m:groupId', namespaces=ns) == group and d.findtext('m:artifactId', namespaces=ns) == artifact]
     assert len(matching) == 1 and ET.tostring(node) == ET.tostring(matching[0]), ('Changed dependency', group, artifact)
-print('Pinned historical item presentation and reviewed scheduler phases 1, 2a, 2b and 2c; identities, resources, dependencies and credits retained.')
+print('Pinned historical item presentation and reviewed scheduler phases 1, 2a, 2b, 2c and 2d; identities, resources, dependencies and credits retained.')

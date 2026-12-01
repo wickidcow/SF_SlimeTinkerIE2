@@ -539,7 +539,7 @@ public final class TickEvents {
             BlockUtils.fakePower(blockTarget.getRelative(BlockFace.DOWN));
             BlockUtils.fakePower(blockTarget.getRelative(BlockFace.UP));
             RemovePoweredState task = new RemovePoweredState(blockTarget, friend.getPlayer());
-            task.runTaskTimer(SlimeTinker.getInstance(), 100, 100);
+            task.schedule();
         }
     }
 
@@ -601,11 +601,9 @@ public final class TickEvents {
             BlockUtils.fakePower(blockTarget.getRelative(BlockFace.WEST));
             BlockUtils.fakePower(blockTarget.getRelative(BlockFace.DOWN));
             BlockUtils.fakePower(blockTarget.getRelative(BlockFace.UP));
+            RemovePoweredState task = new RemovePoweredState(blockTarget, player);
+            task.schedule();
         }
-
-        RemovePoweredState task = new RemovePoweredState(blockTarget, friend.getPlayer());
-        task.runTaskTimer(SlimeTinker.getInstance(), 100, 100);
-
     }
 
     public static void linksSingGold(EventFriend friend) {

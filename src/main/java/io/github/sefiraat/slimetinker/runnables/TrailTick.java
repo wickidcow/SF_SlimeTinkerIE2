@@ -21,13 +21,7 @@ public class TrailTick extends BukkitRunnable {
     @Override
     public void run() {
         // TODO Expand to further/previous trails
-        for (UUID uuid : PLAYERS) {
-            Player player = Bukkit.getPlayer(uuid);
-
-            if (player == null) {
-                PLAYERS.remove(uuid);
-                continue;
-            }
+        TrailPlayerCleanup.visit(PLAYERS, Bukkit::getPlayer, player -> {
 
             Location location = player.getLocation();
             Vector back = player.getEyeLocation().getDirection().multiply(-1);
@@ -42,7 +36,7 @@ public class TrailTick extends BukkitRunnable {
                 Location spawnLocation = backLocation.clone().add(x, y, z);
                 location.getWorld().spawnParticle(Particle.DUST, spawnLocation, 1, p ? dustOptionsG : dustOptionsW);
             }
-        }
+        });
     }
 
     public static void addPlayer(@Nonnull Player player) {

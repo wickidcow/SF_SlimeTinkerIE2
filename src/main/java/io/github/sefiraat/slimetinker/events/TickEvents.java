@@ -620,7 +620,7 @@ public final class TickEvents {
                     if (l.getLevel() == 0) {
                         b.setType(Material.MAGMA_BLOCK);
                         RemoveMagmaBlock task = new RemoveMagmaBlock(b);
-                        task.runTaskLater(SlimeTinker.getInstance(), 100);
+                        task.schedule(100);
                     }
                 }
             }

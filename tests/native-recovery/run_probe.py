@@ -86,13 +86,13 @@ def main():
     shutil.copyfile(core, plugins / "Slimefun.jar")
     shutil.copyfile(old, plugins / "SlimeTinker.jar")
     boot(root, "seed")
-    seed = root / "plugins/TinkerRecoveryProbe/tool.bin"
-    original_hash = digest(seed)
+    seeds = [root / "plugins/TinkerRecoveryProbe" / name for name in ("tool.bin", "armour.bin")]
+    original_hashes = [digest(seed) for seed in seeds]
     shutil.copyfile(new, plugins / "SlimeTinker.jar")
     for stage in ("candidate", "replay"):
         boot(root, stage)
-        require(digest(seed) == original_hash, "Seed receipt mutated")
-    (root / "PASS.txt").write_text("Published 2.0.7 -> candidate 2.0.8 native chest tool recovery PASS\n"
+        require([digest(seed) for seed in seeds] == original_hashes, "Seed receipt mutated")
+    (root / "PASS.txt").write_text("Published 2.0.7 -> candidate 2.0.8 native chest tool and damaged armour recovery PASS\n"
         "Same pinned core; synthetic tool from actual old template; read-only candidate and replay.\n"
         "Not player inventory, crash-atomic, Folia, or final v83 core proof.\n")
 

@@ -12,6 +12,7 @@ import io.github.sefiraat.slimetinker.utils.GeneralUtils;
 import io.github.sefiraat.slimetinker.utils.ItemUtils;
 import io.github.sefiraat.slimetinker.utils.Keys;
 import io.github.sefiraat.slimetinker.utils.OwnedParticles;
+import io.github.sefiraat.slimetinker.utils.OwnedTargets;
 import io.github.sefiraat.slimetinker.utils.WorldUtils;
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 import io.github.thebusybiscuit.slimefun4.libraries.dough.data.persistent.PersistentDataAPI;
@@ -273,10 +274,11 @@ public final class TickEvents {
     }
 
     public static void rodMagic(EventFriend friend) {
-        for (Entity entity : friend.getPlayer().getNearbyEntities(10, 10, 10)) {
-            if (entity instanceof LivingEntity) {
-                LivingEntity l = (LivingEntity) entity;
-                l.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, SlimeTinker.RUNNABLE_TICK_RATE + 5, 0));
+        Player player = friend.getPlayer();
+        for (Entity entity : player.getNearbyEntities(10, 10, 10)) {
+            if (entity instanceof LivingEntity living) {
+                OwnedTargets.nearby(player, living, 10, target ->
+                    target.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, SlimeTinker.RUNNABLE_TICK_RATE + 5, 0)));
             }
         }
     }
@@ -286,10 +288,15 @@ public final class TickEvents {
     }
 
     public static void rodMythril(EventFriend friend) {
-        for (Entity entity : friend.getPlayer().getNearbyEntities(5, 5, 5)) {
-            if (entity instanceof Monster && (entity.getType() != EntityType.WITHER && entity.getType() != EntityType.ENDER_DRAGON)) {
-                Monster l = (Monster) entity;
-                EntityUtils.push(l, friend.getPlayer().getLocation(), 0.2);
+        Player player = friend.getPlayer();
+        Location origin = player.getLocation();
+        for (Entity entity : player.getNearbyEntities(5, 5, 5)) {
+            if (entity instanceof Monster monster) {
+                OwnedTargets.nearby(player, monster, 5, target -> {
+                    if (target.getType() != EntityType.WITHER && target.getType() != EntityType.ENDER_DRAGON) {
+                        EntityUtils.push(target, origin, 0.2);
+                    }
+                });
             }
         }
     }
@@ -441,9 +448,11 @@ public final class TickEvents {
     public static void brightBurn(EventFriend friend) {
         friend.setBrightBurn(friend.getBrightBurn() + 1);
         if (friend.getBrightBurn() >= 4) {
-            for (Entity entity : friend.getPlayer().getNearbyEntities(5, 5, 5)) {
-                if (entity instanceof Monster && !(entity instanceof Boss)) {
-                    EntityUtils.push((LivingEntity) entity, friend.getPlayer().getLocation(), 0.3);
+            Player player = friend.getPlayer();
+            Location origin = player.getLocation();
+            for (Entity entity : player.getNearbyEntities(5, 5, 5)) {
+                if (entity instanceof Monster monster && !(entity instanceof Boss)) {
+                    OwnedTargets.nearby(player, monster, 5, target -> EntityUtils.push(target, origin, 0.3));
                 }
             }
         }
@@ -562,9 +571,10 @@ public final class TickEvents {
 
     public static void plateCorBronze(EventFriend friend) {
         if (GeneralUtils.testChance(1, 5)) {
-            for (Entity entity : friend.getPlayer().getNearbyEntities(2, 2, 2)) {
-                if (entity instanceof Mob) {
-                    entity.setFireTicks(100);
+            Player player = friend.getPlayer();
+            for (Entity entity : player.getNearbyEntities(2, 2, 2)) {
+                if (entity instanceof Mob mob) {
+                    OwnedTargets.nearby(player, mob, 2, target -> target.setFireTicks(100));
                 }
             }
         }

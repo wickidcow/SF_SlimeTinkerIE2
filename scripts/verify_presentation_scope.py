@@ -47,8 +47,23 @@ assert main_source.decode().count(main_anchor) == 1
 main_expected = main_source.decode().replace(main_anchor, main_anchor +
     '        getLogger().info("✦ 🛠 Loading SlimeTinker IE2... ✦ | Maintained by wickidcow");\n')
 assert Path(MAIN).read_bytes() == main_expected.encode(), 'Non-branding SlimeTinker change'
+# Narrow runtime correction: remove disconnected trail participants through the
+# active iterator, without changing particle effects or player data.
+TRAIL = 'src/main/java/io/github/sefiraat/slimetinker/runnables/TrailTick.java'
+TRAIL_HELPER = 'src/main/java/io/github/sefiraat/slimetinker/runnables/TrailPlayerCleanup.java'
+trail_source = old(TRAIL)
+assert blob(trail_source) == '9b05db9c425fd2b17564db7a4e18fc8923521fd3'
+trail_before = "        for (UUID uuid : PLAYERS) {\n            Player player = Bukkit.getPlayer(uuid);\n\n            if (player == null) {\n                PLAYERS.remove(uuid);\n                continue;\n            }\n"
+trail_after = "        TrailPlayerCleanup.visit(PLAYERS, Bukkit::getPlayer, player -> {\n"
+trail_end = "            }\n        }\n    }\n\n    public static void addPlayer"
+trail_end_new = "            }\n        });\n    }\n\n    public static void addPlayer"
+assert trail_source.decode().count(trail_before) == 1
+assert trail_source.decode().count(trail_end) == 1
+trail_expected = trail_source.decode().replace(trail_before, trail_after).replace(trail_end, trail_end_new)
+assert Path(TRAIL).read_bytes() == trail_expected.encode(), 'Unexpected TrailTick change'
+assert blob(Path(TRAIL_HELPER).read_bytes()) == 'be4526126a9b0b281d943313d8a6fbc8e6f2ad21'
 changed = subprocess.check_output(['git', 'diff', '--name-only', BASE, 'HEAD', '--', 'src/main']).decode().splitlines()
-assert set(changed) == {PATH, HELPER, CASTS, MAIN}, ('Unexpected production/resource changes', changed)
+assert set(changed) == {PATH, HELPER, CASTS, MAIN, TRAIL, TRAIL_HELPER}, ('Unexpected production/resource changes', changed)
 ns = {'m': 'http://maven.apache.org/POM/4.0.0'}
 before, after = ET.fromstring(old('pom.xml')), ET.parse('pom.xml').getroot()
 for name in ('groupId', 'artifactId', 'licenses', 'developers', 'scm', 'distributionManagement', 'profiles'):
@@ -60,4 +75,4 @@ for node in before.findall('m:dependencies/m:dependency', ns):
         continue
     matching = [d for d in after.findall('m:dependencies/m:dependency', ns) if d.findtext('m:groupId', namespaces=ns) == group and d.findtext('m:artifactId', namespaces=ns) == artifact]
     assert len(matching) == 1 and ET.tostring(node) == ET.tostring(matching[0]), ('Changed dependency', group, artifact)
-print('Only pinned item-presentation, byte-exact cast white-lore and exact startup notice changed; runtime identities, resources, dependencies and credits retained.')
+print('Only pinned item presentation, cast lore, startup notice and disconnected trail cleanup changed; identities, resources, dependencies and credits retained.')

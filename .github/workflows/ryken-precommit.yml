@@ -1,0 +1,64 @@
+name: Ryken 3.1.12 pre-commit validation
+on:
+  push:
+    branches: ['validation/ryken-3.1.12-precommit']
+permissions:
+  contents: read
+jobs:
+  validate-uncommitted-ryken:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: wickidcow/SF_RykenSlimeCustomizer
+          ref: 6a5f5e9143e99aadb337d2d4709bef5c48b61f5c
+          path: ryken
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Apply exact candidate without committing to Ryken
+        run: python3 validation/ryken-precommit/apply.py
+      - name: Full pre-commit Gradle acceptance and compatibility
+        working-directory: ryken
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          python3 -m unittest discover -s scripts -p 'test_*.py' -v
+          ./gradlew clean compileJava test --stacktrace --no-daemon --warning-mode all -PpaperVersion=26.2.build.+ -PtargetJvm=25 2>&1 | tee ../precommit-evidence/26.2.log
+          ./gradlew clean compileJava test --stacktrace --no-daemon --warning-mode all -PpaperVersion=26.3.build.270-stable -PtargetJvm=25 2>&1 | tee ../precommit-evidence/26.3.log
+          ./gradlew clean build --stacktrace --no-daemon --warning-mode all -PpaperVersion=1.21.11-R0.1-SNAPSHOT -PtargetJvm=21 2>&1 | tee ../precommit-evidence/baseline.log
+          mkdir -p dist
+          cp build/libs/SF_RykenSlimeCustomizer3.1.12.jar dist/
+          ./gradlew processResources --rerun-tasks --no-daemon --no-configuration-cache --warning-mode fail -PpaperVersion=1.21.11-R0.1-SNAPSHOT -PtargetJvm=21
+          python3 scripts/verify_resource_expansion.py --version 3.1.12 --jar dist/SF_RykenSlimeCustomizer3.1.12.jar
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+          with zipfile.ZipFile('dist/SF_RykenSlimeCustomizer3.1.12.jar') as z:
+              assert z.testzip() is None
+              classes=[n for n in z.namelist() if n.endswith('.class')]
+              assert classes
+              for n in classes:
+                  b=z.read(n)[:8]
+                  assert len(b)==8 and b[:4]==bytes.fromhex('cafebabe') and int.from_bytes(b[4:6],'big')!=65535 and int.from_bytes(b[6:8],'big')<=65,n
+          PY
+          cp dist/SF_RykenSlimeCustomizer3.1.12.jar ../precommit-evidence/
+          git diff --check
+          git diff --binary > ../precommit-evidence/after-build.diff
+          cmp ../precommit-evidence/candidate.diff ../precommit-evidence/after-build.diff
+          sha256sum ../precommit-evidence/SF_RykenSlimeCustomizer3.1.12.jar | tee ../precommit-evidence/SHA256SUMS
+      - name: Retain exact uncommitted build evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ryken-3.1.12-precommit
+          path: precommit-evidence/
+          if-no-files-found: error

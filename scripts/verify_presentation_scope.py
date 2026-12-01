@@ -74,10 +74,17 @@ runtime_pins = {
     "src/main/java/io/github/sefiraat/slimetinker/SlimeTinker.java": "7b497895c609b5489e44fe7dced1eb4a6c5b9ff7",
     "src/main/java/io/github/sefiraat/slimetinker/runnables/PendingPlayerTicks.java": "9359a70a9daa1ca9b7c4c8315a7e86cf35a967a2"
 }
+# Phase 2a: exact reviewed location/entity delayed cleanup and call sites.
+runtime_pins.update({
+    "src/main/java/io/github/sefiraat/slimetinker/runnables/event/RemoveMagmaBlock.java": "b9aa2ebe181a6b255aba294693f64e77a42a48c6",
+    "src/main/java/io/github/sefiraat/slimetinker/runnables/event/RemoveWolf.java": "d3210181b3d0dca3cbe88249a163ae81c912a1f5",
+    "src/main/java/io/github/sefiraat/slimetinker/events/TickEvents.java": "00471f6133158b206eed3925435e5ff0559c4c7d",
+    "src/main/java/io/github/sefiraat/slimetinker/events/PlayerDamagedEvents.java": "8d01015f3821dd149257019c61e3d8a339d31a9d"
+})
 for path, expected in runtime_pins.items():
     assert blob(Path(path).read_bytes()) == expected, ('Unreviewed runtime change', path)
 assert set(changed) == {PATH, HELPER, CASTS, TRAIL_HELPER} | set(runtime_pins), ('Unexpected production/resource changes', changed)
-assert 'folia-supported:' not in Path('src/main/resources/plugin.yml').read_text(), 'Phase 1 must not claim Folia support'
+assert 'folia-supported:' not in Path('src/main/resources/plugin.yml').read_text(), 'Partial scheduler migration must not claim Folia support'
 ns = {'m': 'http://maven.apache.org/POM/4.0.0'}
 before, after = ET.fromstring(old('pom.xml')), ET.parse('pom.xml').getroot()
 for name in ('groupId', 'artifactId', 'licenses', 'developers', 'scm', 'distributionManagement', 'profiles'):
@@ -89,4 +96,4 @@ for node in before.findall('m:dependencies/m:dependency', ns):
         continue
     matching = [d for d in after.findall('m:dependencies/m:dependency', ns) if d.findtext('m:groupId', namespaces=ns) == group and d.findtext('m:artifactId', namespaces=ns) == artifact]
     assert len(matching) == 1 and ET.tostring(node) == ET.tostring(matching[0]), ('Changed dependency', group, artifact)
-print('Pinned historical item presentation and reviewed scheduler phase 1; identities, resources, dependencies and credits retained.')
+print('Pinned historical item presentation and reviewed scheduler phases 1 and 2a; identities, resources, dependencies and credits retained.')

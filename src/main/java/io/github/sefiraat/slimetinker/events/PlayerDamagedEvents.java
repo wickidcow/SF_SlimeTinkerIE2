@@ -361,7 +361,7 @@ public final class PlayerDamagedEvents {
                 w.setTarget((LivingEntity) friend.getDamagingEntity());
             }
             RemoveWolf task = new RemoveWolf(w);
-            task.runTaskLater(SlimeTinker.getInstance(), 500);
+            task.schedule(500);
         }
     }
 

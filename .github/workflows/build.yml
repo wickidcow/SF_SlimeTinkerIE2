@@ -119,7 +119,7 @@ jobs:
     name: Native Paper ${{ matrix.minecraft }} startup and restart
     needs: [build, native-core]
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     permissions:
       contents: read
     strategy:
@@ -169,6 +169,10 @@ jobs:
           mkdir -p native-evidence
           printf 'addon_source=%s\ncore_source=%s\nminecraft=%s\n' "$GITHUB_SHA" '36754f980f53eac0f4c7ed125ca9b3afc0b69706' "$PAPER_MINECRAFT_VERSION" > native-evidence/source.txt
           sha256sum native-core/Slimefun.jar "native-addon/$OUTPUT_NAME" > native-evidence/SHA256SUMS
+      - uses: actions/checkout@v6
+        with:
+          path: addon-source
+          persist-credentials: false
       - name: Boot twice with the identical distributable JAR
         shell: bash
         run: |
@@ -180,6 +184,18 @@ jobs:
             echo 'SlimeTinker runtime task or event error detected' >&2
             exit 1
           fi
+      - name: Verify published old tool recovery across candidate and replay
+        if: matrix.minecraft == '26.3'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p historical-addon
+          curl --fail --location --retry 4 --retry-delay 2 --output historical-addon/SF_SlimeTinker2.0.7.jar \
+            https://github.com/wickidcow/SF_SlimeTinkerIE2/releases/download/v2.0.7/SF_SlimeTinker2.0.7.jar
+          echo 'd9d6b716a9a9f58dbbf4d8e47995a58b203f471edb46739d79a825935f95391c  historical-addon/SF_SlimeTinker2.0.7.jar' | sha256sum --check
+          python3 addon-source/tests/native-recovery/run_probe.py native-evidence/smoke/paper.jar native-core/Slimefun.jar \
+            historical-addon/SF_SlimeTinker2.0.7.jar "native-addon/$OUTPUT_NAME" native-evidence/recovery
+          test -s native-evidence/recovery/PASS.txt
       - name: Retain native smoke evidence
         if: always()
         uses: actions/upload-artifact@v7
@@ -192,6 +208,8 @@ jobs:
             native-evidence/smoke/*.normalized.log
             native-evidence/smoke/paper-build.txt
             native-evidence/smoke/smoke-result.txt
+            native-evidence/recovery/*.log
+            native-evidence/recovery/PASS.txt
           if-no-files-found: warn
 
   publish:

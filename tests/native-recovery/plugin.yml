@@ -1,0 +1,8 @@
+name: TinkerRecoveryProbe
+version: '1.0'
+main: recovery.TinkerRecoveryProbe
+api-version: '1.21'
+depend: [Slimefun, SlimeTinker]
+commands:
+  tinkerrecovery:
+    description: Disposable native recovery probe

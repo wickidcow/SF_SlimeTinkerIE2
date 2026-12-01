@@ -399,10 +399,18 @@ public final class TickEvents {
     }
 
     public static void linksGold(EventFriend friend) {
-        List<Piglin> piglins = EntityUtils.getNearbyEntitiesByType(Piglin.class, friend.getPlayer(), 5, 5, 5);
-        for (Piglin p : piglins) {
-            PersistentDataAPI.setString(p, Keys.ARMOUR_HAPPY_PIGLIN, friend.getPlayer().getUniqueId().toString());
-            p.setTarget(null);
+        pacifyNearbyPiglins(friend.getPlayer());
+    }
+
+    private static void pacifyNearbyPiglins(Player player) {
+        String ownerId = player.getUniqueId().toString();
+        for (Entity entity : player.getNearbyEntities(5, 5, 5)) {
+            if (entity instanceof Piglin piglin) {
+                OwnedTargets.nearby(player, piglin, 5, target -> {
+                    PersistentDataAPI.setString(target, Keys.ARMOUR_HAPPY_PIGLIN, ownerId);
+                    target.setTarget(null);
+                });
+            }
         }
     }
 
@@ -611,11 +619,7 @@ public final class TickEvents {
     }
 
     public static void linksSingGold(EventFriend friend) {
-        List<Piglin> piglins = EntityUtils.getNearbyEntitiesByType(Piglin.class, friend.getPlayer(), 5, 5, 5);
-        for (Piglin p : piglins) {
-            PersistentDataAPI.setString(p, Keys.ARMOUR_HAPPY_PIGLIN, friend.getPlayer().getUniqueId().toString());
-            p.setTarget(null);
-        }
+        pacifyNearbyPiglins(friend.getPlayer());
     }
 
     public static void plateSingAluminium(EventFriend friend) {
@@ -646,9 +650,12 @@ public final class TickEvents {
 
     public static void linksSingMagnesium(EventFriend friend) {
         increaseEffect(PotionEffectType.NIGHT_VISION, friend.getPotionEffects());
-        List<Mob> mobs = EntityUtils.getNearbyEntitiesByType(Mob.class, friend.getPlayer(), 10, 10, 10);
-        for (Mob m : mobs) {
-            m.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, 100, 0));
+        Player player = friend.getPlayer();
+        for (Entity entity : player.getNearbyEntities(10, 10, 10)) {
+            if (entity instanceof Mob mob) {
+                OwnedTargets.nearby(player, mob, 10, target ->
+                    target.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, 100, 0)));
+            }
         }
     }
 

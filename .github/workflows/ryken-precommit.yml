@@ -30,14 +30,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          chmod +x gradlew
           python3 -m unittest discover -s scripts -p 'test_*.py' -v
-          ./gradlew clean compileJava test --stacktrace --no-daemon --warning-mode all -PpaperVersion=26.2.build.+ -PtargetJvm=25 2>&1 | tee ../precommit-evidence/26.2.log
-          ./gradlew clean compileJava test --stacktrace --no-daemon --warning-mode all -PpaperVersion=26.3.build.270-stable -PtargetJvm=25 2>&1 | tee ../precommit-evidence/26.3.log
-          ./gradlew clean build --stacktrace --no-daemon --warning-mode all -PpaperVersion=1.21.11-R0.1-SNAPSHOT -PtargetJvm=21 2>&1 | tee ../precommit-evidence/baseline.log
+          bash gradlew clean compileJava test --stacktrace --no-daemon --warning-mode all -PpaperVersion=26.2.build.+ -PtargetJvm=25 2>&1 | tee ../precommit-evidence/26.2.log
+          bash gradlew clean compileJava test --stacktrace --no-daemon --warning-mode all -PpaperVersion=26.3.build.270-stable -PtargetJvm=25 2>&1 | tee ../precommit-evidence/26.3.log
+          bash gradlew clean build --stacktrace --no-daemon --warning-mode all -PpaperVersion=1.21.11-R0.1-SNAPSHOT -PtargetJvm=21 2>&1 | tee ../precommit-evidence/baseline.log
           mkdir -p dist
           cp build/libs/SF_RykenSlimeCustomizer3.1.12.jar dist/
-          ./gradlew processResources --rerun-tasks --no-daemon --no-configuration-cache --warning-mode fail -PpaperVersion=1.21.11-R0.1-SNAPSHOT -PtargetJvm=21
+          bash gradlew processResources --rerun-tasks --no-daemon --no-configuration-cache --warning-mode fail -PpaperVersion=1.21.11-R0.1-SNAPSHOT -PtargetJvm=21
           python3 scripts/verify_resource_expansion.py --version 3.1.12 --jar dist/SF_RykenSlimeCustomizer3.1.12.jar
           python3 - <<'PY'
           import zipfile
@@ -53,7 +52,7 @@ jobs:
           cp dist/SF_RykenSlimeCustomizer3.1.12.jar ../precommit-evidence/
           git diff --check
           git diff --binary > ../precommit-evidence/after-build.diff
-          cmp ../precommit-evidence/candidate.diff ../precommit-evidence/after-build.diff
+          diff -u ../precommit-evidence/candidate.diff ../precommit-evidence/after-build.diff
           sha256sum ../precommit-evidence/SF_RykenSlimeCustomizer3.1.12.jar | tee ../precommit-evidence/SHA256SUMS
       - name: Retain exact uncommitted build evidence
         if: always()

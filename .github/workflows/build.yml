@@ -40,6 +40,8 @@ jobs:
           python3 scripts/check_legacy_publish_guard.py .github/workflows/build.yml
       - name: Verify narrow 2.0.7 source-preservation boundary
         run: python3 scripts/verify_presentation_scope.py
+      - name: Verify distinct release platform and safety policy
+        run: python3 -m unittest discover -s scripts -p 'test_distinct_release_scope.py' -v
       - name: Verify pinned API download retry contract
         run: python3 -m unittest discover -s scripts -p 'test_release_api_download.py' -v
       - name: Install verified compile-only release APIs
@@ -217,6 +219,148 @@ jobs:
             native-evidence/recovery/*.log
             native-evidence/recovery/PASS.txt
           if-no-files-found: warn
+
+  platform-scope:
+    name: Native 26.3 ${{ matrix.family }} platform scope
+    needs: [build, native-core]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [purpur, folia]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/download-artifact@v8
+        with:
+          name: slimetinker-native-core
+          path: native-core
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.OUTPUT_NAME }}
+          path: native-addon
+          skip-decompress: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: slimetinker-test-evidence
+          path: build-evidence
+      - name: Bind exact candidate and reviewed core
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(cat build-evidence/source-commit.txt)" = "$GITHUB_SHA"
+          test "$(cat native-core/source-commit.txt)" = '36754f980f53eac0f4c7ed125ca9b3afc0b69706'
+          (cd native-core && sha256sum --check SHA256SUMS)
+          EXPECTED="$(awk '{print $1}' build-evidence/SHA256SUMS)"
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          test "$(sha256sum "native-addon/$OUTPUT_NAME" | awk '{print $1}')" = "$EXPECTED"
+          python3 scripts/verify_platform_scope.py "native-addon/$OUTPUT_NAME"
+      - name: Resolve and verify official server download
+        env:
+          FAMILY: ${{ matrix.family }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p platform-evidence
+          bash scripts/download_platform_server.sh "$FAMILY" platform-evidence
+      - name: Verify native Purpur historical recovery
+        if: matrix.family == 'purpur'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p historical-addon
+          gh release download v2.0.7 --repo "$GITHUB_REPOSITORY" --pattern SF_SlimeTinker2.0.7.jar --dir historical-addon
+          python3 tests/native-recovery/run_probe.py platform-evidence/server.jar native-core/Slimefun.jar \
+            historical-addon/SF_SlimeTinker2.0.7.jar "native-addon/$OUTPUT_NAME" platform-evidence/recovery
+          test -s platform-evidence/recovery/PASS.txt
+      - name: Verify native Folia rejects unsupported addon before enable
+        if: matrix.family == 'folia'
+        run: python3 tests/native-recovery/verify_folia_rejection.py platform-evidence/server.jar native-core/Slimefun.jar "native-addon/$OUTPUT_NAME" platform-evidence/folia
+      - name: Retain platform scope evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: slimetinker-platform-scope-${{ matrix.family }}
+          path: |
+            platform-evidence/server.json
+            platform-evidence/server.sha256
+            platform-evidence/recovery/*.log
+            platform-evidence/recovery/PASS.txt
+            platform-evidence/folia/*.log
+            platform-evidence/folia/PASS.txt
+          if-no-files-found: error
+
+  publish-v2-0-8:
+    name: Publish distinct verified 2.0.8 (Paper/Purpur)
+    needs: [build, native-core, native-paper, platform-scope]
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/master' &&
+      contains(github.event.head_commit.message, '[release-slimetinker-2.0.8]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: slimetinker-distinct-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.OUTPUT_NAME }}
+          path: dist
+          skip-decompress: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: slimetinker-test-evidence
+          path: build-evidence
+      - name: Verify exact candidate, immutable tag absence and official bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$VERSION" = '2.0.8'
+          test "$GITHUB_REF" = refs/heads/master
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git log -1 --format=%B | grep -Fq '[release-slimetinker-2.0.8]'
+          test "$(cat build-evidence/source-commit.txt)" = "$GITHUB_SHA"
+          JAR="dist/$OUTPUT_NAME"
+          test -s "$JAR"
+          EXPECTED="$(awk '{print $1}' build-evidence/SHA256SUMS)"
+          [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          test "$(sha256sum "$JAR" | awk '{print $1}')" = "$EXPECTED"
+          python3 scripts/verify_platform_scope.py "$JAR"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq '.object.sha')" = "$GITHUB_SHA"
+          TAG="v$VERSION"
+          for endpoint in "releases/tags/$TAG" "git/ref/tags/$TAG"; do
+            if gh api "repos/$GITHUB_REPOSITORY/$endpoint" >/dev/null 2>"$RUNNER_TEMP/release-absence.err"; then
+              echo "Refusing to reuse existing tag or release" >&2
+              exit 1
+            elif ! grep -Fq 'HTTP 404' "$RUNNER_TEMP/release-absence.err"; then
+              cat "$RUNNER_TEMP/release-absence.err" >&2
+              exit 1
+            fi
+          done
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq '.object.sha')" = "$GITHUB_SHA"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$TAG" -f "sha=$GITHUB_SHA" >/dev/null
+          gh release create "$TAG" "$JAR" --verify-tag --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "SlimeTinker $VERSION (Paper/Purpur; not Folia)" --notes-file "docs/releases/$VERSION.md"
+          mkdir -p verified-release
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$OUTPUT_NAME" --dir verified-release
+          cmp "$JAR" "verified-release/$OUTPUT_NAME"
 
   publish:
     # RETIRED: the published v2.0.7 bytes differ from current build artifacts.

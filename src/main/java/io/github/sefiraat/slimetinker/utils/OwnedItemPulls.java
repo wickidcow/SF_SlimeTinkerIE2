@@ -109,8 +109,11 @@ public final class OwnedItemPulls {
     }
 
     static boolean stillNear(Location initial, Location current) {
-        return java.util.Objects.equals(initial.getWorld(), current.getWorld())
-            && initial.distanceSquared(current) <= 25.0;
+        if (!java.util.Objects.equals(initial.getWorld(), current.getWorld())) return false;
+        double dx = initial.getX() - current.getX();
+        double dy = initial.getY() - current.getY();
+        double dz = initial.getZ() - current.getZ();
+        return dx * dx + dy * dy + dz * dz <= 25.0;
     }
 
     static Location destination(Location current, Location origin, boolean halfway) {

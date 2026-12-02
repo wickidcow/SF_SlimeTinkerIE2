@@ -121,7 +121,7 @@ runtime_pins.update({
 # Phase 2i: Magic trait uses region-owned effects and destination checks.
 runtime_pins.update({
     "src/main/java/io/github/sefiraat/slimetinker/events/TickEvents.java": "551265c96d1933d5422a5af704edcd5927df4430",
-    "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedItemPulls.java": "19825fb4891f41153f053742a9c956115a109028",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedItemPulls.java": "1f6f846a03df93424320ff1a4b348c15a2ad284e",
     "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedParticles.java": "261e9741e123473e9e18dfcbf2665feab7aa6a96"
 })
 for path, expected in runtime_pins.items():

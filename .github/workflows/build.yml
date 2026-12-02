@@ -218,6 +218,55 @@ jobs:
             native-evidence/recovery/PASS.txt
           if-no-files-found: warn
 
+  native-folia-probe:
+    name: Experimental Folia 26.3 multi-region item and redstone probe
+    needs: [build, native-core]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/download-artifact@v8
+        with:
+          name: slimetinker-native-core
+          path: native-core
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.OUTPUT_NAME }}
+          path: native-addon
+          skip-decompress: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: slimetinker-test-evidence
+          path: build-evidence
+      - name: Verify exact candidate and pinned core
+        run: |
+          set -euo pipefail
+          test "$(cat native-core/source-commit.txt)" = '36754f980f53eac0f4c7ed125ca9b3afc0b69706'
+          test "$(cat build-evidence/source-commit.txt)" = "$GITHUB_SHA"
+          (cd native-core && sha256sum --check SHA256SUMS)
+          test "$(sha256sum "native-addon/$OUTPUT_NAME" | awk '{print $1}')" = "$(awk '{print $1}' build-evidence/SHA256SUMS)"
+      - name: Exercise isolated descriptor-enabled candidate on native Folia
+        run: |
+          python3 tests/native-folia/run_probe.py native-core/Slimefun.jar "native-addon/$OUTPUT_NAME" folia-evidence
+      - name: Retain logs and provenance even on failure
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: experimental-folia-gameplay-evidence
+          path: |
+            folia-evidence/*.log
+            folia-evidence/provenance.json
+            folia-evidence/PASS.txt
+          if-no-files-found: warn
+
   publish:
     # RETIRED: the published v2.0.7 bytes differ from current build artifacts.
     # A future distinct version needs a separately reviewed exact-source,

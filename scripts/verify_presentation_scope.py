@@ -124,6 +124,11 @@ runtime_pins.update({
     "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedItemPulls.java": "1f6f846a03df93424320ff1a4b348c15a2ad284e",
     "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedParticles.java": "261e9741e123473e9e18dfcbf2665feab7aa6a96"
 })
+# Phase 2j: protected block reads and initial mutations require co-ownership and permission.
+runtime_pins.update({
+    "src/main/java/io/github/sefiraat/slimetinker/events/TickEvents.java": "fe1abc3dfa1865595d3184192ebdd70c9d76482c",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedBlocks.java": "9ab778319531a69ea12ea96b500ae17ceba4800c"
+})
 for path, expected in runtime_pins.items():
     assert blob(Path(path).read_bytes()) == expected, ('Unreviewed runtime change', path)
 assert set(changed) == {PATH, HELPER, CASTS, TRAIL_HELPER} | set(runtime_pins), ('Unexpected production/resource changes', changed)
@@ -139,4 +144,4 @@ for node in before.findall('m:dependencies/m:dependency', ns):
         continue
     matching = [d for d in after.findall('m:dependencies/m:dependency', ns) if d.findtext('m:groupId', namespaces=ns) == group and d.findtext('m:artifactId', namespaces=ns) == artifact]
     assert len(matching) == 1 and ET.tostring(node) == ET.tostring(matching[0]), ('Changed dependency', group, artifact)
-print('Pinned historical item presentation and reviewed scheduler phases 1, 2a, 2b, 2c, 2d, 2e, 2f, 2g, 2h and 2i; identities, resources, dependencies and credits retained.')
+print('Pinned historical item presentation and reviewed scheduler phases 1, 2a, 2b, 2c, 2d, 2e, 2f, 2g, 2h, 2i and 2j; identities, resources, dependencies and credits retained.')

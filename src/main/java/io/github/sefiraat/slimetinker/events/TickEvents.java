@@ -12,6 +12,7 @@ import io.github.sefiraat.slimetinker.utils.GeneralUtils;
 import io.github.sefiraat.slimetinker.utils.ItemUtils;
 import io.github.sefiraat.slimetinker.utils.Keys;
 import io.github.sefiraat.slimetinker.utils.OwnedParticles;
+import io.github.sefiraat.slimetinker.utils.OwnedBlocks;
 import io.github.sefiraat.slimetinker.utils.OwnedTargets;
 import io.github.sefiraat.slimetinker.utils.OwnedItemPulls;
 import io.github.sefiraat.slimetinker.utils.WorldUtils;
@@ -26,7 +27,6 @@ import org.bukkit.Particle;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.block.Block;
-import org.bukkit.block.BlockFace;
 import org.bukkit.block.data.Levelled;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Boss;
@@ -378,18 +378,22 @@ public final class TickEvents {
         if (rnd == 0) {
             Player player = friend.getPlayer();
             Set<Block> blocks = new HashSet<>();
+            Location origin = player.getLocation();
             for (int x = -3; x <= 3; x++) {
                 for (int z = -3; z <= 3; z++) {
                     for (int y = -1; y <= 1; y++) {
-                        blocks.add(player.getLocation().getBlock().getRelative(x, y, z));
+                        Location point = origin.clone().add(x, y, z);
+                        if (OwnedBlocks.accessible(point)) blocks.add(point.getBlock());
                     }
                 }
             }
             Optional<Block> oBlock = blocks.stream().filter(b -> b.getType() == Material.GRASS_BLOCK).findFirst();
             if (oBlock.isPresent()) {
                 Block grass = oBlock.get();
-                Block above = grass.getRelative(BlockFace.UP);
-                if (above.getType() == Material.AIR && Slimefun.getProtectionManager().hasPermission(player, above, Interaction.PLACE_BLOCK)) {
+                Location point = grass.getLocation().add(0, 1, 0);
+                if (!OwnedBlocks.allowed(player, point, Interaction.PLACE_BLOCK)) return;
+                Block above = point.getBlock();
+                if (above.getType() == Material.AIR) {
                     if (ThreadLocalRandom.current().nextInt(0, 101) == 0) {
                         above.setType(Material.WITHER_ROSE);
                         return;
@@ -494,18 +498,8 @@ public final class TickEvents {
 
     public static void plateRedstoneAlloy(EventFriend friend) {
         Player player = friend.getPlayer();
-        Block blockTarget = WorldUtils.getRandomBlockInRange(player.getLocation(), 5, 2, 5, false);
-        if (blockTarget != null && Slimefun.getProtectionManager().hasPermission(player, blockTarget, Interaction.INTERACT_BLOCK)) {
-            BlockUtils.fakePower(blockTarget);
-            BlockUtils.fakePower(blockTarget.getRelative(BlockFace.NORTH));
-            BlockUtils.fakePower(blockTarget.getRelative(BlockFace.SOUTH));
-            BlockUtils.fakePower(blockTarget.getRelative(BlockFace.EAST));
-            BlockUtils.fakePower(blockTarget.getRelative(BlockFace.WEST));
-            BlockUtils.fakePower(blockTarget.getRelative(BlockFace.DOWN));
-            BlockUtils.fakePower(blockTarget.getRelative(BlockFace.UP));
-            RemovePoweredState task = new RemovePoweredState(blockTarget, friend.getPlayer());
-            task.schedule();
-        }
+        Location point = OwnedBlocks.randomNonAir(player.getLocation(), 5, 2, 5);
+        if (point != null) powerProtectedArea(player, point);
     }
 
     public static void gambesonWarpedRoots(EventFriend friend) {
@@ -552,19 +546,16 @@ public final class TickEvents {
 
     public static void linksRedstoneAlloy(EventFriend friend) {
         Player player = friend.getPlayer();
-        Block blockTarget = player.getLocation().clone().subtract(0, 1, 0).getBlock();
+        powerProtectedArea(player, player.getLocation().subtract(0, 1, 0));
+    }
 
-        if (Slimefun.getProtectionManager().hasPermission(player, blockTarget, Interaction.INTERACT_BLOCK)) {
-            BlockUtils.fakePower(blockTarget);
-            BlockUtils.fakePower(blockTarget.getRelative(BlockFace.NORTH));
-            BlockUtils.fakePower(blockTarget.getRelative(BlockFace.SOUTH));
-            BlockUtils.fakePower(blockTarget.getRelative(BlockFace.EAST));
-            BlockUtils.fakePower(blockTarget.getRelative(BlockFace.WEST));
-            BlockUtils.fakePower(blockTarget.getRelative(BlockFace.DOWN));
-            BlockUtils.fakePower(blockTarget.getRelative(BlockFace.UP));
-            RemovePoweredState task = new RemovePoweredState(blockTarget, player);
-            task.schedule();
-        }
+    private static void powerProtectedArea(Player player, Location point) {
+        List<Location> area = OwnedBlocks.redstoneArea(point);
+        // All seven blocks must be locally owned and independently authorized before
+        // any power is applied. Never invoke a live-player protection hook remotely.
+        if (!OwnedBlocks.allAllowed(area, p -> OwnedBlocks.allowed(player, p, Interaction.INTERACT_BLOCK))) return;
+        for (Location p : area) BlockUtils.fakePower(p.getBlock());
+        new RemovePoweredState(point.getBlock(), player).schedule();
     }
 
     public static void linksSingGold(EventFriend friend) {
@@ -577,11 +568,13 @@ public final class TickEvents {
 
     public static void plateEarth(EventFriend friend) {
         Player p = friend.getPlayer();
-        Block stoodBlock = p.getLocation().clone().subtract(0, 1, 0).getBlock();
+        Location stood = p.getLocation().subtract(0, 1, 0);
         for (int x = -2; x <= 2; x++) {
             for (int z = -2; z <= 2; z++) {
-                Block b = stoodBlock.getRelative(x, 0, z);
-                if (Slimefun.getProtectionManager().hasPermission(p, b, Interaction.PLACE_BLOCK) && b.getType() == Material.LAVA) {
+                Location point = stood.clone().add(x, 0, z);
+                if (!OwnedBlocks.allowed(p, point, Interaction.PLACE_BLOCK)) continue;
+                Block b = point.getBlock();
+                if (b.getType() == Material.LAVA) {
                     Levelled l = (Levelled) b.getBlockData();
                     if (l.getLevel() == 0) {
                         b.setType(Material.MAGMA_BLOCK);

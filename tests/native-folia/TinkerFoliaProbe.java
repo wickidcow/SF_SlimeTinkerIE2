@@ -193,11 +193,13 @@ public final class TinkerFoliaProbe extends JavaPlugin {
         CompletableFuture<Void> players = PlayerGameplayProbe.exercise(this, a, b, restart);
         CompletableFuture<Void> temporaryA = TemporaryRecoveryProbe.exercise(this, a.clone().add(-4, 0, -4), 1, restart);
         CompletableFuture<Void> temporaryB = TemporaryRecoveryProbe.exercise(this, b.clone().add(-4, 0, -4), 2, restart);
-        CompletableFuture.allOf(first, second, modifiersA, modifiersB, swapsA, swapsB, players, temporaryA, temporaryB).whenComplete((ignored, failure) -> {
+        CompletableFuture<Void> unloadA = TemporaryUnloadProbe.exercise(this, a, 1, restart);
+        CompletableFuture<Void> unloadB = TemporaryUnloadProbe.exercise(this, b, 2, restart);
+        CompletableFuture.allOf(first, second, modifiersA, modifiersB, swapsA, swapsB, players, temporaryA, temporaryB, unloadA, unloadB).whenComplete((ignored, failure) -> {
             if (failure != null) { fail(failure); return; }
             finish("PASS", restart
-                ? "distinct owners; persisted player items and smelteries; exact temporary-state recovery; protected crafting and movement after restart"
-                : "distinct owners; real player combat/crafting/movement; six guarded swap outcomes; exact item bytes; independent smelteries; durable temporary-state journals");
+                ? "distinct owners; persisted player items and smelteries; exact temporary-state recovery; real chunk unload/load; protected crafting and movement after restart"
+                : "distinct owners; real player combat/crafting/movement; six guarded swap outcomes; exact item bytes; independent smelteries; durable temporary-state journals; real chunk unload/load");
         });
     }
 

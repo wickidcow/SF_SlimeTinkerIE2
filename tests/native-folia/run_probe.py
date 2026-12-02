@@ -211,6 +211,7 @@ def boot(root, plugins, stage, port, client_script):
     require(output.count("TINKER_FOLIA_LAPIS_DROPS_PASS") == 2, "both native death-drop conservation receipts required")
     require(output.count("TINKER_FOLIA_ENTITY_SWAP_PASS") == 12, "all six swap outcomes in both regions are required")
     require(output.count("TINKER_FOLIA_TEMPORARY_RECOVERY_PASS") == 2, "both temporary-state lifecycle receipts required")
+    require(output.count("TINKER_FOLIA_TEMPORARY_UNLOAD_PASS") == 2, "both actual chunk unload/load receipts required")
     require(output.count("TINKER_FOLIA_METRICS_PASS") == 1, "Folia metrics dispatcher proof missing")
     require(output.count("DOCTOR_MONITOR_VERIFIED") == 1, "real-player Doctor inventory identity proof missing")
     if stage == "seed":

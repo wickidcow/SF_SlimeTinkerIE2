@@ -44,8 +44,15 @@ public final class BlockUtils {
      * @return the BlockFace of the targeted block, or null if the targeted block is non-occluding.
      */
     public static BlockFace getTargetedBlockFace(Player player) {
-        List<Block> lastTwoTargetBlocks = player.getLastTwoTargetBlocks(null, 100);
-        if (lastTwoTargetBlocks.size() != 2 || !lastTwoTargetBlocks.get(1).getType().isOccluding()) return null;
+        return getTargetedBlockFace(player, 100);
+    }
+
+    public static BlockFace getTargetedBlockFace(Player player, int distance) {
+        if (!OwnedBlocks.canTrace(player, distance)) return null;
+        List<Block> lastTwoTargetBlocks = player.getLastTwoTargetBlocks(null, distance);
+        if (lastTwoTargetBlocks.size() != 2 || !OwnedBlocks.accessible(lastTwoTargetBlocks.get(1).getLocation())
+            || !OwnedBlocks.accessible(lastTwoTargetBlocks.get(0).getLocation())
+            || !lastTwoTargetBlocks.get(1).getType().isOccluding()) return null;
         Block targetBlock = lastTwoTargetBlocks.get(1);
         Block adjacentBlock = lastTwoTargetBlocks.get(0);
         return targetBlock.getFace(adjacentBlock);

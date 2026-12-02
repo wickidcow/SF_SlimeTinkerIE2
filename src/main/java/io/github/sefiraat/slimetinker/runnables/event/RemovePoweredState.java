@@ -121,13 +121,18 @@ public final class RemovePoweredState {
         return sameWorld && searchBounds.overlaps(playerBounds);
     }
 
-    private synchronized void finish() {
+    private void finish() { finish(false); }
+
+    private synchronized void finish(boolean deferred) {
         if (finished) return;
         finished = true;
         ScheduledTask current = timer;
         if (current != null) current.cancel();
         ACTIVE.remove(pulse, this);
-        for (TemporaryPower.Lease lease : leases) TemporaryPower.release(lease);
+        for (TemporaryPower.Lease lease : leases) {
+            if (deferred) TemporaryPower.releaseDeferred(lease);
+            else TemporaryPower.release(lease);
+        }
     }
 
     /** The durable journal supplies recovery after shutdown; no global-thread block mutations occur. */
@@ -140,12 +145,12 @@ public final class RemovePoweredState {
         ACTIVE.clear();
     }
 
-    /** Release pulses rooted in a departing chunk before its final owner-local save. */
+    /** Retire pulses rooted in a departing chunk without modifying the final save snapshot. */
     public static void unloadChunk(Chunk chunk) {
         for (RemovePoweredState state : ACTIVE.values()) {
             Location point = state.origin;
             if (point.getWorld().getUID().equals(chunk.getWorld().getUID())
-                && (point.getBlockX() >> 4) == chunk.getX() && (point.getBlockZ() >> 4) == chunk.getZ()) state.finish();
+                && (point.getBlockX() >> 4) == chunk.getX() && (point.getBlockZ() >> 4) == chunk.getZ()) state.finish(true);
         }
     }
 }

@@ -2,6 +2,7 @@ package io.github.sefiraat.slimetinker.items.workstations.repairbench;
 
 import io.github.mooy1.infinitylib.machines.MenuBlock;
 import io.github.sefiraat.slimetinker.items.templates.RepairkitTemplate;
+import io.github.sefiraat.slimetinker.utils.OwnedMenus;
 import io.github.sefiraat.slimetinker.utils.GUIItems;
 import io.github.sefiraat.slimetinker.utils.ItemUtils;
 import io.github.sefiraat.slimetinker.utils.ThemeUtils;
@@ -67,7 +68,10 @@ public class RepairBench extends MenuBlock {
             boolean fixAll = ItemUtils.repairBenchEasyFix(newItem);
 
             repairItemStack(newItem, fixAll);
-            blockMenu.pushItem(newItem, OUTPUT_SLOT);
+            if (!OwnedMenus.insertOutput(blockMenu, newItem, OUTPUT_SLOT)) {
+                player.sendMessage(ThemeUtils.WARNING + "Clear the output slot first");
+                return;
+            }
             blockMenu.getItemInSlot(INPUT_TOOL).setAmount(blockMenu.getItemInSlot(INPUT_TOOL).getAmount() - 1);
 
             boolean freeFix = ItemUtils.repairBenchCraftsman(newItem) && ThreadLocalRandom.current().nextInt(1, 5) == 1;
@@ -147,7 +151,7 @@ public class RepairBench extends MenuBlock {
     protected void onNewInstance(@Nonnull BlockMenu blockMenu, @Nonnull Block b) {
         super.onNewInstance(blockMenu, b);
         blockMenu.addMenuClickHandler(CRAFT_BUTTON, (player, i, itemStack, clickAction) -> {
-            craft(blockMenu, player);
+            if (OwnedMenus.canAccess(blockMenu, player)) craft(blockMenu, player);
             return false;
         });
     }

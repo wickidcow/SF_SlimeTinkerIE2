@@ -4,6 +4,7 @@ import io.github.mooy1.infinitylib.common.StackUtils;
 import io.github.mooy1.infinitylib.machines.MenuBlock;
 import io.github.sefiraat.slimetinker.items.Guide;
 import io.github.sefiraat.slimetinker.items.templates.ArmourDefinition;
+import io.github.sefiraat.slimetinker.utils.OwnedMenus;
 import io.github.sefiraat.slimetinker.utils.GUIItems;
 import io.github.sefiraat.slimetinker.utils.Ids;
 import io.github.sefiraat.slimetinker.utils.Keys;
@@ -43,7 +44,6 @@ public class ArmourTable extends MenuBlock {
     private static final int INPUT_PLATES = 11;
     private static final int INPUT_GAMBESON = 13;
     private static final int INPUT_MAIL_LINK = 15;
-    private BlockMenu menu;
 
     public ArmourTable(ItemGroup itemGroup, SlimefunItemStack item, RecipeType recipeType, ItemStack[] recipe) {
         super(itemGroup, item, recipeType, recipe);
@@ -56,12 +56,13 @@ public class ArmourTable extends MenuBlock {
 
             @Override
             public void tick(Block block, SlimefunItem item, Config data) {
-                previewCraft();
+                BlockMenu menu = OwnedMenus.current(block.getLocation());
+                if (menu != null) previewCraft(menu);
             }
         });
     }
 
-    protected void previewCraft() {
+    protected void previewCraft(BlockMenu menu) {
         if (menu.hasViewer()) {
 
             ItemStack plates = menu.getItemInSlot(INPUT_PLATES);
@@ -69,12 +70,12 @@ public class ArmourTable extends MenuBlock {
             ItemStack links = menu.getItemInSlot(INPUT_MAIL_LINK);
 
             if (plates == null || gambeson == null || links == null) { // Missing one or more items
-                clearPreview();
+                clearPreview(menu);
                 return;
             }
 
             if (!validate(plates, gambeson, links)) { // One or more items are not the correct part
-                clearPreview();
+                clearPreview(menu);
                 return;
             }
 
@@ -83,10 +84,10 @@ public class ArmourTable extends MenuBlock {
             return;
 
         }
-        clearPreview();
+        clearPreview(menu);
     }
 
-    protected void clearPreview() {
+    protected void clearPreview(BlockMenu menu) {
         menu.replaceExistingItem(PREVIEW_SLOT, GUIItems.MENU_PREVIEW);
     }
 
@@ -161,7 +162,10 @@ public class ArmourTable extends MenuBlock {
             return;
         }
 
-        blockMenu.pushItem(getTool(plates, gambeson, links).clone(), OUTPUT_SLOT);
+        if (!OwnedMenus.insertOutput(blockMenu, getTool(plates, gambeson, links).clone(), OUTPUT_SLOT)) {
+            player.sendMessage(ThemeUtils.WARNING + "Clear the output slot first");
+            return;
+        }
         blockMenu.getItemInSlot(INPUT_PLATES).setAmount(blockMenu.getItemInSlot(INPUT_PLATES).getAmount() - 1);
         blockMenu.getItemInSlot(INPUT_GAMBESON).setAmount(blockMenu.getItemInSlot(INPUT_GAMBESON).getAmount() - 1);
         blockMenu.getItemInSlot(INPUT_MAIL_LINK).setAmount(blockMenu.getItemInSlot(INPUT_MAIL_LINK).getAmount() - 1);
@@ -216,9 +220,8 @@ public class ArmourTable extends MenuBlock {
     @Override
     protected void onNewInstance(@Nonnull BlockMenu blockMenu, @Nonnull Block b) {
         super.onNewInstance(blockMenu, b);
-        this.menu = blockMenu;
         blockMenu.addMenuClickHandler(CRAFT_BUTTON, (player, i, itemStack, clickAction) -> {
-            craft(blockMenu, player);
+            if (OwnedMenus.canAccess(blockMenu, player)) craft(blockMenu, player);
             return false;
         });
     }

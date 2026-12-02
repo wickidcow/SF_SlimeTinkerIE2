@@ -2,6 +2,7 @@ package io.github.sefiraat.slimetinker.items.workstations.workbench;
 
 import io.github.mooy1.infinitylib.machines.CraftingBlock;
 import io.github.sefiraat.slimetinker.items.Workstations;
+import io.github.sefiraat.slimetinker.utils.OwnedMenus;
 import io.github.sefiraat.slimetinker.utils.GUIItems;
 import io.github.sefiraat.slimetinker.utils.ItemUtils;
 import io.github.sefiraat.slimetinker.utils.Keys;
@@ -51,7 +52,7 @@ public class Workbench extends CraftingBlock {
     protected void onNewInstance(@Nonnull BlockMenu menu, @Nonnull Block b) {
         super.onNewInstance(menu, b);
         menu.addMenuClickHandler(CRAFT_BUTTON, (player, i, itemStack, clickAction) -> {
-            craft(b, menu, player);
+            if (OwnedMenus.canAccess(menu, player)) craft(b, menu, player);
             return false;
         });
     }

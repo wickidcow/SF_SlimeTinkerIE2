@@ -7,6 +7,7 @@ import io.github.sefiraat.slimetinker.items.tinkermaterials.TinkerMaterialManage
 import io.github.sefiraat.slimetinker.items.tinkermaterials.elements.Alloy;
 import io.github.sefiraat.slimetinker.items.tinkermaterials.recipes.CastResult;
 import io.github.sefiraat.slimetinker.items.tinkermaterials.recipes.MoltenResult;
+import io.github.sefiraat.slimetinker.utils.OwnedMenus;
 import io.github.sefiraat.slimetinker.utils.GUIItems;
 import io.github.sefiraat.slimetinker.utils.ItemUtils;
 import io.github.sefiraat.slimetinker.utils.OwnedBlocks;
@@ -63,13 +64,13 @@ public final class TinkersSmelteryCache extends AbstractCache {
 
         blockMenu.addItem(TinkersSmeltery.ALLOY_BUTTON, GUIItems.MENU_ALLOY);
         blockMenu.addMenuClickHandler(TinkersSmeltery.ALLOY_BUTTON, (player, i, itemStack, clickAction) -> {
-            if (canAccess(player)) clickAlloy();
+            if (canAccess(player)) { clickAlloy(); syncBlock(); }
             return false;
         });
 
         blockMenu.addItem(TinkersSmeltery.POUR_BUTTON, GUIItems.MENU_POUR);
         blockMenu.addMenuClickHandler(TinkersSmeltery.POUR_BUTTON, (player, i, itemStack, clickAction) -> {
-            if (canAccess(player)) clickPour(player);
+            if (canAccess(player)) { clickPour(player); syncBlock(); }
             return false;
         });
 
@@ -78,9 +79,7 @@ public final class TinkersSmelteryCache extends AbstractCache {
     boolean belongsTo(BlockMenu menu) { return blockMenu == menu; }
 
     private boolean canAccess(Player player) {
-        Location point = blockMenu.getLocation();
-        return Bukkit.isOwnedByCurrentRegion(player) && OwnedBlocks.accessible(point)
-            && BlockStorage.getInventory(point) == blockMenu;
+        return OwnedMenus.canAccess(blockMenu, player);
     }
 
     public void input() {
@@ -299,8 +298,11 @@ public final class TinkersSmelteryCache extends AbstractCache {
         }
 
         // Finally, let's actually pour
+        if (!OwnedMenus.insertOutput(blockMenu, outputItem, TinkersSmeltery.OUTPUT_SLOT)) {
+            player.sendMessage(ThemeUtils.WARNING + "Please clear your casting table first");
+            return;
+        }
         removeMetal(metalID, result.getAmount());
-        blockMenu.pushItem(outputItem, TinkersSmeltery.OUTPUT_SLOT);
         if (result.isInputBurns()) {
             inputItem.setAmount(inputItem.getAmount() - 1);
         }

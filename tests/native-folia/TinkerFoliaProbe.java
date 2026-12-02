@@ -3,6 +3,7 @@ package io.github.wickidcow.validation;
 import io.github.sefiraat.slimetinker.utils.OwnedItemPulls;
 import io.github.sefiraat.slimetinker.utils.OwnedParticles;
 import io.github.sefiraat.slimetinker.utils.TemporaryPower;
+import io.github.sefiraat.slimetinker.utils.OwnedMenus;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
 import me.mrCookieSlime.Slimefun.api.BlockStorage;
 import org.bukkit.Bukkit;
@@ -218,6 +219,15 @@ public final class TinkerFoliaProbe extends JavaPlugin {
                     byte[] original = Files.readAllBytes(getDataFolder().toPath().resolve("cast-" + index + ".bin"));
                     require(sentinel != null && java.util.Arrays.equals(original, sentinel.serializeAsBytes()), "saved cast changed");
                 } else {
+                    ItemStack full = new ItemStack(Material.COBBLESTONE, 64);
+                    menu.replaceExistingItem(16, full);
+                    byte[] blocked = menu.getItemInSlot(16).serializeAsBytes();
+                    require(!OwnedMenus.insertOutput(menu, new ItemStack(Material.BUCKET), 16), "full output accepted");
+                    require(java.util.Arrays.equals(blocked, menu.getItemInSlot(16).serializeAsBytes()), "blocked output changed");
+                    menu.replaceExistingItem(16, null);
+                    require(OwnedMenus.insertOutput(menu, new ItemStack(Material.BUCKET), 16), "empty output rejected");
+                    require(menu.getItemInSlot(16).getType() == Material.BUCKET && menu.getItemInSlot(16).getAmount() == 1, "output quantity");
+                    menu.replaceExistingItem(16, null);
                     ItemStack receipt = new ItemStack(Material.DIAMOND, index + 2);
                     var meta = receipt.getItemMeta();
                     meta.getPersistentDataContainer().set(new org.bukkit.NamespacedKey(this, "cast-receipt"),

@@ -4,6 +4,7 @@ import io.github.mooy1.infinitylib.common.StackUtils;
 import io.github.mooy1.infinitylib.machines.MenuBlock;
 import io.github.sefiraat.slimetinker.modifiers.Mod;
 import io.github.sefiraat.slimetinker.modifiers.Modifications;
+import io.github.sefiraat.slimetinker.utils.OwnedMenus;
 import io.github.sefiraat.slimetinker.utils.GUIItems;
 import io.github.sefiraat.slimetinker.utils.ItemUtils;
 import io.github.sefiraat.slimetinker.utils.ThemeUtils;
@@ -116,7 +117,10 @@ public class ModificationStation extends MenuBlock {
         }
 
         ItemUtils.rebuildTinkerLore(newTool);
-        blockMenu.pushItem(newTool, OUTPUT_SLOT);
+        if (!OwnedMenus.insertOutput(blockMenu, newTool, OUTPUT_SLOT)) {
+            player.sendMessage(ThemeUtils.WARNING + "Clear the output slot first");
+            return;
+        }
         item.setAmount(0);
         modItem.setAmount(leftoverAmount);
     }
@@ -176,7 +180,10 @@ public class ModificationStation extends MenuBlock {
         }
 
         ItemUtils.rebuildTinkerLore(newArmour);
-        blockMenu.pushItem(newArmour, OUTPUT_SLOT);
+        if (!OwnedMenus.insertOutput(blockMenu, newArmour, OUTPUT_SLOT)) {
+            player.sendMessage(ThemeUtils.WARNING + "Clear the output slot first");
+            return;
+        }
         item.setAmount(0);
         modItem.setAmount(leftoverAmount);
     }
@@ -214,7 +221,7 @@ public class ModificationStation extends MenuBlock {
     protected void onNewInstance(@Nonnull BlockMenu blockMenu, @Nonnull Block b) {
         super.onNewInstance(blockMenu, b);
         blockMenu.addMenuClickHandler(MOD_BUTTON, (player, i, itemStack, clickAction) -> {
-            craft(blockMenu, player);
+            if (OwnedMenus.canAccess(blockMenu, player)) craft(blockMenu, player);
             return false;
         });
     }

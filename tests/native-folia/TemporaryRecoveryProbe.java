@@ -15,6 +15,7 @@ import org.bukkit.block.data.type.Switch;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Wolf;
 import org.bukkit.event.block.BlockPistonExtendEvent;
+import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.nio.file.Files;
@@ -104,6 +105,33 @@ public final class TemporaryRecoveryProbe {
             "illegal transition was accepted");
         require(identical.getType() == Material.MAGMA_BLOCK, "illegal transition changed block");
 
+        // The native event's direction is already the block movement direction,
+        // including retraction. Exercise destination invalidation and preserve
+        // the unrelated journal on the opposite side with a synthetic event.
+        Block retractDestination = base.clone().add(5, 8, 6).getBlock();
+        Block opposite = base.clone().add(7, 8, 6).getBlock();
+        for (Block block : java.util.List.of(retractDestination, opposite)) {
+            containLava(block);
+            block.setBlockData(originalLava, false);
+        }
+        BlockData appliedMagma = Material.MAGMA_BLOCK.createBlockData();
+        var destinationHandle = TemporaryRecovery.apply(retractDestination.getLocation(), originalLava, appliedMagma, 300_000);
+        var oppositeHandle = TemporaryRecovery.apply(opposite.getLocation(), originalLava, appliedMagma, 300_000);
+        require(destinationHandle != null && oppositeHandle != null, "retract journal setup failed");
+        Block moved = base.clone().add(6, 8, 6).getBlock();
+        moved.setType(Material.MAGMA_BLOCK, false);
+        Block retractPiston = base.clone().add(4, 8, 6).getBlock();
+        retractPiston.setType(Material.STICKY_PISTON, false);
+        BlockPistonRetractEvent retract = new BlockPistonRetractEvent(retractPiston, java.util.List.of(moved), BlockFace.WEST);
+        Bukkit.getPluginManager().callEvent(retract);
+        require(!retract.isCancelled(), "synthetic retract event was cancelled");
+        retractDestination.setType(Material.AIR, false);
+        retractDestination.setType(Material.MAGMA_BLOCK, false);
+        TemporaryRecovery.restore(destinationHandle);
+        TemporaryRecovery.restore(oppositeHandle);
+        require(retractDestination.getType() == Material.MAGMA_BLOCK, "stale retract handle overwrote identical replacement");
+        require(originalLava.equals(opposite.getBlockData()), "retract invalidated the unrelated opposite journal");
+
         Wolf tagged = spawnWolf(base.clone().add(0, 3, 2));
         Wolf ordinary = spawnWolf(base.clone().add(1, 3, 2));
         new RemoveWolf(tagged).schedule(6_000);
@@ -134,6 +162,8 @@ public final class TemporaryRecoveryProbe {
                     "restart fixtures did not remain active");
                 require(replacement.getType() == Material.GOLD_BLOCK, "replacement overwritten before restart");
                 require(identical.getType() == Material.MAGMA_BLOCK, "old timer overwrote identical replacement");
+                require(retractDestination.getType() == Material.MAGMA_BLOCK, "old retract journal replaced accepted destination");
+                require(originalLava.equals(opposite.getBlockData()), "unrelated opposite destination changed");
                 require(tagged.isValid() && ordinary.isValid(), "long-lived wolves missing before restart");
                 probe.getLogger().info("TINKER_FOLIA_TEMPORARY_RECOVERY_PASS index=" + index
                     + " restart=false; stale generation; overlap; normal deadlines; active restart journals");
@@ -164,6 +194,10 @@ public final class TemporaryRecoveryProbe {
                     "user replacement was overwritten during restart recovery");
                 require(base.clone().add(4, 0, 2).getBlock().getType() == Material.MAGMA_BLOCK,
                     "restart overwrote identical replacement");
+                require(base.clone().add(5, 8, 6).getBlock().getType() == Material.MAGMA_BLOCK,
+                    "restart overwrote accepted retract destination");
+                require(base.clone().add(7, 8, 6).getBlock().getBlockData().getAsString().equals(saved.getProperty("magma")),
+                    "restart changed unrelated opposite destination");
                 require(Arrays.stream(entities).anyMatch(entity -> entity.getUniqueId().equals(ordinary)),
                     "untagged wolf was removed during recovery");
                 probe.getLogger().info("TINKER_FOLIA_TEMPORARY_RECOVERY_PASS index=" + index

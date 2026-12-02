@@ -270,7 +270,8 @@ public final class TemporaryRecovery implements Listener {
     public void onPistonRetract(BlockPistonRetractEvent event) {
         event.getBlocks().forEach(block -> {
             invalidate(block);
-            invalidate(block.getRelative(event.getDirection().getOppositeFace()));
+            // Bukkit already reports the moved blocks' direction on retraction.
+            invalidate(block.getRelative(event.getDirection()));
         });
     }
 

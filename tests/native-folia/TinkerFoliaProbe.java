@@ -3,6 +3,7 @@ package io.github.wickidcow.validation;
 import io.github.sefiraat.slimetinker.utils.OwnedItemPulls;
 import io.github.sefiraat.slimetinker.utils.OwnedParticles;
 import io.github.sefiraat.slimetinker.utils.TemporaryPower;
+import io.github.sefiraat.slimetinker.runnables.event.RemoveMagmaBlock;
 import io.github.sefiraat.slimetinker.utils.OwnedMenus;
 import io.github.sefiraat.slimetinker.utils.OwnedBlocks;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
@@ -41,7 +42,7 @@ public final class TinkerFoliaProbe extends JavaPlugin {
             require(Bukkit.getPluginManager().isPluginEnabled("Slimefun"), "core not enabled");
             World world = Bukkit.getWorld("tinker-folia-probe");
             require(world != null, "disposable world missing");
-            Location a = new Location(world, 8.5, 80, 8.5);
+            Location a = new Location(world, 8200.5, 80, 8.5);
             Location b = new Location(world, 16392.5, 80, 8.5);
             require(args.length == 1 && (args[0].equals("seed") || args[0].equals("restart")), "invalid stage");
             boolean restart = args[0].equals("restart");
@@ -185,6 +186,7 @@ public final class TinkerFoliaProbe extends JavaPlugin {
                 require(Bukkit.isOwnedByCurrentRegion(point), "smeltery outside region");
                 // Register a real controller in the disposable core database.
                 Block block = point.getBlock();
+                if (restart) verifyTemporaryRecovery(point, index);
                 if (!restart) {
                     require(!BlockStorage.hasBlockInfo(block), "existing seed controller");
                     SlimefunItem controller = SlimefunItem.getById("SMELTERY_CONTROLLER");
@@ -265,9 +267,47 @@ public final class TinkerFoliaProbe extends JavaPlugin {
                 byte[] original = Files.readAllBytes(getDataFolder().toPath().resolve("cast-" + index + ".bin"));
                 require(java.util.Arrays.equals(original, menu.getItemInSlot(36).serializeAsBytes()), "unrelated slot changed");
                 getLogger().info("TINKER_FOLIA_SMELTERY_PASS index=" + index + " lava=" + lava + " buckets=" + buckets);
+                if (lava == 250) seedTemporaryRecovery(point, index);
                 done.complete(null);
             } catch (Throwable failure) { done.completeExceptionally(failure); }
         }, 10);
+    }
+
+    private void seedTemporaryRecovery(Location point, int index) {
+        Block power = point.clone().add(0, 1, 3).getBlock();
+        Block changed = point.clone().add(0, 1, -3).getBlock();
+        for (Block block : java.util.List.of(power, changed)) {
+            block.getRelative(0, -1, 0).setType(Material.STONE, false);
+            Switch lever = (Switch) Material.LEVER.createBlockData();
+            lever.setAttachedFace(FaceAttachable.AttachedFace.FLOOR);
+            lever.setPowered(false);
+            block.setBlockData(lever, false);
+            require(TemporaryPower.acquire(block.getLocation()) != null, "pending power lease");
+        }
+        changed.setType(Material.STONE, false);
+        Block magma = point.clone().add(0, 1, 5).getBlock();
+        for (int[] d : new int[][]{{0,-1,0},{1,0,0},{-1,0,0},{0,0,1},{0,0,-1}}) {
+            magma.getRelative(d[0], d[1], d[2]).setType(Material.STONE, false);
+        }
+        magma.setType(Material.LAVA, false);
+        require(RemoveMagmaBlock.solidify(magma, 1200), "pending magma lease");
+        require(magma.getType() == Material.MAGMA_BLOCK && ((Switch) power.getBlockData()).isPowered(),
+            "temporary changes not active before shutdown");
+        getLogger().info("TINKER_FOLIA_TEMPORARY_SEED index=" + index);
+    }
+
+    private void verifyTemporaryRecovery(Location point, int index) {
+        Block power = point.clone().add(0, 1, 3).getBlock();
+        Block changed = point.clone().add(0, 1, -3).getBlock();
+        Block magma = point.clone().add(0, 1, 5).getBlock();
+        require(power.getBlockData() instanceof Switch lever && !lever.isPowered()
+            && lever.getAttachedFace() == FaceAttachable.AttachedFace.FLOOR, "pending power not restored");
+        require(changed.getType() == Material.STONE, "replacement changed during restart recovery");
+        require(magma.getBlockData() instanceof org.bukkit.block.data.Levelled lava
+            && magma.getType() == Material.LAVA && lava.getLevel() == 0, "source lava not restored");
+        require(power.getChunk().getPersistentDataContainer().getKeys().stream()
+            .noneMatch(key -> key.getKey().startsWith("temporary_block_v1/")), "stale recovery receipt");
+        getLogger().info("TINKER_FOLIA_TEMPORARY_RESTART_PASS index=" + index);
     }
 
     private static void require(boolean condition, String message) {

@@ -196,6 +196,15 @@ runtime_pins.update({
     "src/main/java/io/github/sefiraat/slimetinker/utils/BlockUtils.java": "157816fa454ea7d9688625367e8bb9fa8536b325",
     "src/main/java/io/github/sefiraat/slimetinker/events/InteractionEvents.java": "b0db4e11a6cdc7a5d8063bffd03e380f9862dd37"
 })
+# Chunk-owned temporary block recovery; keep all other production pins intact.
+runtime_pins.update({
+    "src/main/java/io/github/sefiraat/slimetinker/utils/TemporaryBlocks.java": "ed587413fa7e7e70407d0d0f6879c34f4144671a",
+    "src/main/java/io/github/sefiraat/slimetinker/listeners/TemporaryBlockListener.java": "eb9ca8478325cffdaf11d1c88e6c5c24ee5f48d8",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/TemporaryPower.java": "6299d32674e286861ba4d6f7b548ecfba8700522",
+    "src/main/java/io/github/sefiraat/slimetinker/runnables/event/RemoveMagmaBlock.java": "d7dec77786af2a51e41453d282ebf4a4b6ac272b",
+    "src/main/java/io/github/sefiraat/slimetinker/events/TickEvents.java": "ad090958c9f97e6855866981881159dd53027428",
+    "src/main/java/io/github/sefiraat/slimetinker/listeners/ListenerManager.java": "fcfd72059edc713638cd3281105ea13c0ac72f26"
+})
 for path, expected in runtime_pins.items():
     assert blob(Path(path).read_bytes()) == expected, ('Unreviewed runtime change', path)
 assert set(changed) == {PATH, HELPER, CASTS, TRAIL_HELPER} | set(runtime_pins), ('Unexpected production/resource changes', changed)

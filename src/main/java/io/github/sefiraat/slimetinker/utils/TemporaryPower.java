@@ -3,10 +3,7 @@ package io.github.sefiraat.slimetinker.utils;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
-import org.bukkit.block.data.AnaloguePowerable;
 import org.bukkit.block.data.BlockData;
-import org.bukkit.block.data.Lightable;
-import org.bukkit.block.data.Powerable;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -35,19 +32,17 @@ public final class TemporaryPower {
         Block block = key.getBlock();
         BlockData current = block.getBlockData();
         State<BlockData> previous = STATES.get(key);
-        if (previous != null && previous.matches(current)) {
+        if (previous != null && previous.matches(current) && TemporaryBlocks.current(previous.lease)) {
             previous.retain();
             return new Lease(key, previous);
         }
         if (previous != null) STATES.remove(key, previous);
-        BlockData forced = current.clone();
-        if (forced instanceof Powerable power) power.setPowered(true);
-        else if (forced instanceof AnaloguePowerable power) power.setPower(15);
-        else if (forced instanceof Lightable light) light.setLit(true);
-        else return null;
-        if (current.equals(forced)) return null; // already naturally powered
+        BlockData forced = TemporaryBlocks.powered(current);
+        if (forced == null) return null;
+        TemporaryBlocks.Lease recovery = TemporaryBlocks.apply(block, forced);
+        if (recovery == null) return null;
         State<BlockData> state = new State<>(current, forced);
-        block.setBlockData(forced);
+        state.lease = recovery;
         STATES.put(key, state);
         return new Lease(key, state);
     }
@@ -60,10 +55,7 @@ public final class TemporaryPower {
         State<BlockData> state = lease.state;
         if (STATES.get(key) != state || !state.release()) return;
         STATES.remove(key, state);
-        // No forced chunk load or replacement of a different block/state.
-        if (!OwnedBlocks.accessible(key)) return;
-        Block block = key.getBlock();
-        if (state.matches(block.getBlockData())) block.setBlockData(state.original);
+        TemporaryBlocks.release(state.lease);
     }
 
     /** Mutable only on the corresponding block region. */
@@ -71,6 +63,7 @@ public final class TemporaryPower {
         private final T original;
         private final T forced;
         private int references = 1;
+        private TemporaryBlocks.Lease lease;
         State(T original, T forced) { this.original = original; this.forced = forced; }
         void retain() { references++; }
         boolean release() { return --references == 0; }

@@ -141,6 +141,9 @@ def boot(root, plugins, stage):
     require(output.count("TINKER_FOLIA_SMELTERY_PASS") == 2, "both real smeltery receipts required")
     if stage == "seed":
         require(output.count("TINKER_FOLIA_ITEM_PASS") == 1, "item conservation receipt missing")
+        require(output.count("TINKER_FOLIA_TEMPORARY_SEED") == 2, "both pending trait states required")
+    else:
+        require(output.count("TINKER_FOLIA_TEMPORARY_RESTART_PASS") == 2, "both temporary recovery receipts required")
     require("TINKER_FOLIA_PROBE_FAIL" not in output, "failure marker")
     require(not re.search(r"Error occurred while enabling SlimeTinker|Could not pass event .* to SlimeTinker|Thread failed main thread check", output), "runtime ownership or plugin error")
     return (proof / "PASS.txt").read_text()

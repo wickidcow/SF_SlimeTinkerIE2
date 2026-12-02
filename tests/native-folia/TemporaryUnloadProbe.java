@@ -47,6 +47,7 @@ public final class TemporaryUnloadProbe implements Listener {
     private final AtomicBoolean reloadObserved = new AtomicBoolean();
     private volatile Phase phase = Phase.PREPARING;
     private volatile ScheduledTask timeout;
+    private volatile Boolean unloadRequestResult;
     private Map<String, byte[]> unloadJournals;
     private List<String> unloadBlocks;
     private BlockData originalPower;
@@ -70,10 +71,11 @@ public final class TemporaryUnloadProbe implements Listener {
         try {
             Bukkit.getPluginManager().registerEvents(fixture, probe);
             fixture.timeout = Bukkit.getGlobalRegionScheduler().runDelayed(probe,
-                task -> fixture.fail(new IllegalStateException("native chunk recovery timed out: " + fixture.phase)), 800);
-            fixture.world.getChunkAtAsync(fixture.chunkX, fixture.chunkZ, true).whenComplete((chunk, failure) -> {
+                task -> fixture.fail(new IllegalStateException("native chunk recovery timed out: " + fixture.phase
+                    + "; unloadChunk result=" + fixture.unloadRequestResult)), 800);
+            fixture.world.getChunkAtAsync(fixture.chunkX, fixture.chunkZ, true).whenComplete((ignored, failure) -> {
                 if (failure != null) fixture.fail(failure);
-                else fixture.owned(() -> fixture.prepare(chunk));
+                else fixture.owned(() -> fixture.prepare(fixture.loadedChunk()));
             });
         } catch (Throwable failure) { fixture.fail(failure); }
         return fixture.done;
@@ -113,7 +115,9 @@ public final class TemporaryUnloadProbe implements Listener {
         chunk.removePluginChunkTicket(probe);
         // This requests a genuine server unload, not a synthetic event. Other
         // engine tickets may delay completion; the actual callbacks are required.
-        if (Bukkit.isOwnedByCurrentRegion(world, chunkX, chunkZ)) world.unloadChunk(chunkX, chunkZ, true);
+        if (Bukkit.isOwnedByCurrentRegion(world, chunkX, chunkZ)) {
+            unloadRequestResult = world.unloadChunk(chunkX, chunkZ, true);
+        }
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
@@ -143,7 +147,7 @@ public final class TemporaryUnloadProbe implements Listener {
             require(unloadBlocks.equals(blockStates()), "unload callback changed the final block snapshot");
             require(unloadObserved.compareAndSet(false, true), "duplicate fixture unload");
             phase = Phase.RELOADING;
-            Bukkit.getGlobalRegionScheduler().runDelayed(probe, task -> reload(), 2);
+            Bukkit.getGlobalRegionScheduler().runDelayed(probe, task -> awaitUnloaded(0), 2);
         } catch (Throwable failure) { fail(failure); }
     }
 
@@ -157,32 +161,55 @@ public final class TemporaryUnloadProbe implements Listener {
         } catch (Throwable failure) { fail(failure); }
     }
 
+    private void awaitUnloaded(int attempt) {
+        if (done.isDone()) return;
+        try {
+            // Pinned Folia 26.3-30 CraftWorld snapshots a concurrent loaded-chunk
+            // map here. Inspect only immutable world/coordinates on this thread.
+            boolean listed = Arrays.stream(world.getLoadedChunks()).anyMatch(this::matches);
+            if (listed) {
+                require(attempt < 200, "chunk remained loaded after unload callback; unloadChunk result=" + unloadRequestResult);
+                Bukkit.getGlobalRegionScheduler().runDelayed(probe, task -> awaitUnloaded(attempt + 1), 1);
+                return;
+            }
+            // Disappearance is only a prerequisite: the real load callback and
+            // subsequent owner-local recovery assertions are still mandatory.
+            reload();
+        } catch (Throwable failure) { fail(failure); }
+    }
+
     private void reload() {
         if (done.isDone()) return;
         try {
-            world.getChunkAtAsync(chunkX, chunkZ, true).whenComplete((chunk, failure) -> {
+            world.getChunkAtAsync(chunkX, chunkZ, true).whenComplete((ignored, failure) -> {
                 if (failure != null) fail(failure);
                 else owned(() -> {
-                    chunk.addPluginChunkTicket(probe);
+                    loadedChunk().addPluginChunkTicket(probe);
                     phase = Phase.VERIFYING;
-                    verifyReload(chunk, 0);
+                    verifyReload(0);
                 });
             });
         } catch (Throwable failure) { fail(failure); }
     }
 
-    private void verifyReload(Chunk chunk, int attempt) throws Exception {
+    private void verifyReload(int attempt) throws Exception {
         requireOwner();
-        boolean restored = originalPower.equals(point.getBlock().getBlockData())
-            && originalLava.equals(point.clone().add(3, 0, 0).getBlock().getBlockData());
-        if (!reloadObserved.get() || !restored || !journals(chunk).isEmpty()) {
-            require(attempt < 40, "real reload did not automatically restore exact states and retire journals");
-            Bukkit.getRegionScheduler().runDelayed(probe, point, task -> {
-                try { if (!done.isDone()) verifyReload(chunk, attempt + 1); }
-                catch (Throwable failure) { fail(failure); }
-            }, 1);
+        if (done.isDone()) return;
+        // Unlike the global snapshot, this status getter is used only on the
+        // owning region. Never let a verification read synchronously reload it.
+        if (!world.isChunkLoaded(chunkX, chunkZ)) {
+            retryVerification(attempt);
             return;
         }
+        Chunk chunk = loadedChunk();
+        boolean restored = originalPower.equals(point.getBlock().getBlockData())
+            && originalLava.equals(point.clone().add(3, 0, 0).getBlock().getBlockData());
+        if (done.isDone()) return;
+        if (!reloadObserved.get() || !restored || !journals(chunk).isEmpty()) {
+            retryVerification(attempt);
+            return;
+        }
+        if (done.isDone()) return;
         require(point.clone().add(6, 0, 0).getBlock().getType() == Material.GOLD_BLOCK, "unload recovery overwrote replacement");
         TemporaryPower.Lease fresh = TemporaryPower.acquire(point);
         require(fresh != null, "reloaded block could not acquire a fresh generation");
@@ -193,7 +220,19 @@ public final class TemporaryUnloadProbe implements Listener {
         require(originalPower.equals(point.getBlock().getBlockData()), "fresh generation did not restore exact lever");
         require(point.clone().add(6, 0, 0).getBlock().getType() == Material.GOLD_BLOCK, "old replacement lease changed block");
         require(journals(chunk).isEmpty(), "fixture left temporary journals after recovery");
+        succeed(chunk);
+    }
 
+    private void retryVerification(int attempt) {
+        require(attempt < 40, "real reload did not automatically restore exact states and retire journals");
+        Bukkit.getRegionScheduler().runDelayed(probe, point, task -> {
+            try { if (!done.isDone()) verifyReload(attempt + 1); }
+            catch (Throwable failure) { fail(failure); }
+        }, 1);
+    }
+
+    private synchronized void succeed(Chunk chunk) {
+        if (done.isDone()) return;
         phase = Phase.COMPLETE;
         timeout.cancel();
         HandlerList.unregisterAll(this);
@@ -229,18 +268,30 @@ public final class TemporaryUnloadProbe implements Listener {
         require(Bukkit.isOwnedByCurrentRegion(world, chunkX, chunkZ), "native unload fixture outside chunk owner");
     }
 
+    private Chunk loadedChunk() {
+        requireOwner();
+        require(world.isChunkLoaded(chunkX, chunkZ), "async-loaded chunk retired before the fixture acquired its ticket");
+        return world.getChunkAt(chunkX, chunkZ);
+    }
+
     private void owned(Action action) {
         if (done.isDone()) return;
         try {
-            Bukkit.getRegionScheduler().execute(probe, point, () -> {
-                if (done.isDone()) return;
-                try { requireOwner(); action.run(); }
-                catch (Throwable failure) { fail(failure); }
-            });
+            // Acquire the fixture ticket before the async-load callback's
+            // temporary ticket retires whenever completion already owns it.
+            if (Bukkit.isOwnedByCurrentRegion(world, chunkX, chunkZ) && world.isChunkLoaded(chunkX, chunkZ)) {
+                action.run();
+            } else {
+                Bukkit.getRegionScheduler().execute(probe, point, () -> {
+                    if (done.isDone()) return;
+                    try { requireOwner(); action.run(); }
+                    catch (Throwable failure) { fail(failure); }
+                });
+            }
         } catch (Throwable failure) { fail(failure); }
     }
 
-    private void fail(Throwable failure) {
+    private synchronized void fail(Throwable failure) {
         if (done.isDone()) return;
         ScheduledTask deadline = timeout;
         if (deadline != null) deadline.cancel();

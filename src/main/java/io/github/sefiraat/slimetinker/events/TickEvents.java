@@ -6,7 +6,6 @@ import io.github.sefiraat.slimetinker.managers.SupportedPluginsManager;
 import io.github.sefiraat.slimetinker.runnables.TrailTick;
 import io.github.sefiraat.slimetinker.runnables.event.RemoveMagmaBlock;
 import io.github.sefiraat.slimetinker.runnables.event.RemovePoweredState;
-import io.github.sefiraat.slimetinker.utils.BlockUtils;
 import io.github.sefiraat.slimetinker.utils.EntityUtils;
 import io.github.sefiraat.slimetinker.utils.GeneralUtils;
 import io.github.sefiraat.slimetinker.utils.ItemUtils;
@@ -554,8 +553,7 @@ public final class TickEvents {
         // All seven blocks must be locally owned and independently authorized before
         // any power is applied. Never invoke a live-player protection hook remotely.
         if (!OwnedBlocks.allAllowed(area, p -> OwnedBlocks.allowed(player, p, Interaction.INTERACT_BLOCK))) return;
-        for (Location p : area) BlockUtils.fakePower(p.getBlock());
-        new RemovePoweredState(point.getBlock(), player).schedule();
+        RemovePoweredState.power(point.getBlock(), player, area);
     }
 
     public static void linksSingGold(EventFriend friend) {

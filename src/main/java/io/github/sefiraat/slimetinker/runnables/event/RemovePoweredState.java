@@ -1,23 +1,28 @@
 package io.github.sefiraat.slimetinker.runnables.event;
 
 import io.github.sefiraat.slimetinker.SlimeTinker;
-import io.github.sefiraat.slimetinker.utils.BlockUtils;
+import io.github.sefiraat.slimetinker.utils.TemporaryPower;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
-import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
 import org.bukkit.util.BoundingBox;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Remove temporary redstone power without querying foreign entities or writing foreign blocks. */
 public final class RemovePoweredState {
 
-    private static final BlockFace[] NEIGHBORS = {
-        BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST, BlockFace.DOWN, BlockFace.UP
-    };
+    private record Pulse(Location origin, UUID player) {}
+    private static final ConcurrentMap<Pulse, RemovePoweredState> ACTIVE = new ConcurrentHashMap<>();
+    private final Pulse pulse;
+    private final List<TemporaryPower.Lease> leases = new ArrayList<>();
     private final Location origin;
     private final Player player;
     private final BoundingBox search;
@@ -25,16 +30,35 @@ public final class RemovePoweredState {
     private final AtomicBoolean retired = new AtomicBoolean();
     private boolean finished; // origin region only
 
-    public RemovePoweredState(Block block, Player player) {
+    private RemovePoweredState(Block block, Player player) {
         this.origin = block.getLocation();
         this.player = player;
+        this.pulse = new Pulse(origin, player.getUniqueId());
         this.search = new BoundingBox(origin.getX() - 1, origin.getY() - 1, origin.getZ() - 1,
             origin.getX() + 1, origin.getY() + 1, origin.getZ() + 1);
     }
 
-    public void schedule() {
-        SlimeTinker plugin = SlimeTinker.getInstance();
-        Bukkit.getRegionScheduler().runAtFixedRate(plugin, origin, this::check, 100, 100);
+    public static void power(Block origin, Player player, List<Location> area) {
+        if (!Bukkit.isOwnedByCurrentRegion(player) || !Bukkit.isOwnedByCurrentRegion(origin.getLocation())) {
+            throw new IllegalStateException("Redstone pulse outside owner");
+        }
+        RemovePoweredState state = new RemovePoweredState(origin, player);
+        if (ACTIVE.putIfAbsent(state.pulse, state) != null) return;
+        try {
+            for (Location point : area) {
+                TemporaryPower.Lease lease = TemporaryPower.acquire(point);
+                if (lease != null) state.leases.add(lease);
+            }
+            if (state.leases.isEmpty()) {
+                ACTIVE.remove(state.pulse, state);
+                return;
+            }
+            Bukkit.getRegionScheduler().runAtFixedRate(SlimeTinker.getInstance(), state.origin, state::check, 100, 100);
+        } catch (RuntimeException | Error failure) {
+            ACTIVE.remove(state.pulse, state);
+            for (TemporaryPower.Lease lease : state.leases) TemporaryPower.release(lease);
+            throw failure;
+        }
     }
 
     private void check(ScheduledTask timer) {
@@ -91,22 +115,15 @@ public final class RemovePoweredState {
         if (finished) return;
         finished = true;
         timer.cancel();
+        ACTIVE.remove(pulse, this);
         SlimeTinker plugin = SlimeTinker.getInstance();
-        unPower(origin, plugin);
-        for (BlockFace face : NEIGHBORS) {
-            unPower(origin.clone().add(face.getModX(), face.getModY(), face.getModZ()), plugin);
+        for (TemporaryPower.Lease lease : leases) {
+            Location point = lease.location();
+            Runnable action = () -> {
+                if (plugin.isEnabled()) TemporaryPower.release(lease);
+            };
+            if (Bukkit.isOwnedByCurrentRegion(point)) action.run();
+            else Bukkit.getRegionScheduler().execute(plugin, point, action);
         }
-    }
-
-    private static void unPower(Location point, SlimeTinker plugin) {
-        Runnable action = () -> {
-            if (!plugin.isEnabled()) return;
-            if (!Bukkit.isOwnedByCurrentRegion(point)) {
-                throw new IllegalStateException("Redstone block outside owning region");
-            }
-            BlockUtils.fakeUnPower(point.getBlock());
-        };
-        if (Bukkit.isOwnedByCurrentRegion(point)) action.run();
-        else Bukkit.getRegionScheduler().execute(plugin, point, action);
     }
 }

@@ -135,6 +135,14 @@ runtime_pins.update({
     "src/main/java/io/github/sefiraat/slimetinker/runnables/event/RemovePoweredState.java": "f2803e947bdc081d8a220612783858a556c2afc8",
     "src/main/java/io/github/sefiraat/slimetinker/utils/TemporaryPower.java": "c80a843f6e8bdc8d19e3254782baffec1ae08faa"
 })
+# Phase 2l: owner-scheduled combat pulses and source-dependent co-owned queries.
+runtime_pins.update({
+    "src/main/java/io/github/sefiraat/slimetinker/runnables/event/KingsmanSpam.java": "1924261ef2e5eec7fa5c5a99a251a8a55b036298",
+    "src/main/java/io/github/sefiraat/slimetinker/events/InteractionEvents.java": "60d09b59fae694694b6423abc164ad78389d739c",
+    "src/main/java/io/github/sefiraat/slimetinker/events/TickEvents.java": "8b823097c5011829bb8c47edf5fd5183ce6f559a",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedParticles.java": "5bf2131477e7d8b75e6b3d0a852885f172593c25",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedTargets.java": "33c53ddee933312bfe114c62defeca83b6f6be83"
+})
 for path, expected in runtime_pins.items():
     assert blob(Path(path).read_bytes()) == expected, ('Unreviewed runtime change', path)
 assert set(changed) == {PATH, HELPER, CASTS, TRAIL_HELPER} | set(runtime_pins), ('Unexpected production/resource changes', changed)
@@ -150,4 +158,4 @@ for node in before.findall('m:dependencies/m:dependency', ns):
         continue
     matching = [d for d in after.findall('m:dependencies/m:dependency', ns) if d.findtext('m:groupId', namespaces=ns) == group and d.findtext('m:artifactId', namespaces=ns) == artifact]
     assert len(matching) == 1 and ET.tostring(node) == ET.tostring(matching[0]), ('Changed dependency', group, artifact)
-print('Pinned historical item presentation and reviewed scheduler phases 1, 2a, 2b, 2c, 2d, 2e, 2f, 2g, 2h, 2i, 2j and 2k; identities, resources, dependencies and credits retained.')
+print('Pinned historical item presentation and reviewed scheduler phases 1, 2a, 2b, 2c, 2d, 2e, 2f, 2g, 2h, 2i, 2j, 2k and 2l; identities, resources, dependencies and credits retained.')

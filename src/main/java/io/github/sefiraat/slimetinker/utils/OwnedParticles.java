@@ -23,6 +23,12 @@ public final class OwnedParticles {
         execute(location, point -> point.getWorld().spawnParticle(particle, point, count, data));
     }
 
+    public static <T> void spawn(Particle particle, Location location, int count,
+                                 double offsetX, double offsetY, double offsetZ, double extra, T data) {
+        execute(location, point -> point.getWorld().spawnParticle(particle, point, count,
+            offsetX, offsetY, offsetZ, extra, data));
+    }
+
     public static <T> void play(Effect effect, Location location, T data) {
         execute(location, point -> point.getWorld().playEffect(point, effect, data));
     }

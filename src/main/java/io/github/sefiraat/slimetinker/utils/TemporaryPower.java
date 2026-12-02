@@ -1,6 +1,7 @@
 package io.github.sefiraat.slimetinker.utils;
 
 import org.bukkit.Location;
+import org.bukkit.Chunk;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.AnaloguePowerable;
 import org.bukkit.block.data.BlockData;
@@ -40,12 +41,8 @@ public final class TemporaryPower {
             return new Lease(key, previous);
         }
         if (previous != null) STATES.remove(key, previous);
-        BlockData forced = current.clone();
-        if (forced instanceof Powerable power) power.setPowered(true);
-        else if (forced instanceof AnaloguePowerable power) power.setPower(15);
-        else if (forced instanceof Lightable light) light.setLit(true);
-        else return null;
-        if (current.equals(forced)) return null; // already naturally powered
+        BlockData forced = powered(current);
+        if (forced == null) return null;
         TemporaryRecovery.Handle recovery = TemporaryRecovery.apply(key, current, forced, HEARTBEAT_MILLIS);
         if (recovery == null) return null;
         State<BlockData> state = new State<>(current, forced, recovery);
@@ -53,8 +50,22 @@ public final class TemporaryPower {
         return new Lease(key, state);
     }
 
+    static BlockData powered(BlockData original) {
+        BlockData forced = original.clone();
+        if (forced instanceof Powerable power) power.setPowered(true);
+        else if (forced instanceof AnaloguePowerable power) power.setPower(15);
+        else if (forced instanceof Lightable light) light.setLit(true);
+        else return null;
+        return original.equals(forced) ? null : forced;
+    }
+
     /** Reference bookkeeping is thread safe; recovery mutates only when the loaded block is owned. */
-    public static void release(Lease lease) {
+    public static void release(Lease lease) { release(lease, false); }
+
+    /** During unload, release references without touching any block or PDC. */
+    public static void releaseDeferred(Lease lease) { release(lease, true); }
+
+    private static void release(Lease lease, boolean deferred) {
         if (lease == null) return;
         Location key = lease.location;
         synchronized (lease) {
@@ -63,7 +74,10 @@ public final class TemporaryPower {
         }
         State<BlockData> state = lease.state;
         if (STATES.get(key) != state || !state.release()) return;
-        if (STATES.remove(key, state)) TemporaryRecovery.restore(state.recovery);
+        if (STATES.remove(key, state)) {
+            if (deferred) TemporaryRecovery.deferRestore(state.recovery);
+            else TemporaryRecovery.restore(state.recovery);
+        }
     }
 
     /** Called on the block owner while a player's pulse is still active. */
@@ -80,6 +94,17 @@ public final class TemporaryPower {
         if (state != null && state.recovery != null && state.recovery.generation().equals(generation)) {
             STATES.remove(location, state);
         }
+    }
+
+    static void retireChunk(Chunk chunk) {
+        var world = chunk.getWorld();
+        int x = chunk.getX(), z = chunk.getZ();
+        STATES.forEach((point, state) -> {
+            if (world.equals(point.getWorld()) && (point.getBlockX() >> 4) == x
+                && (point.getBlockZ() >> 4) == z && STATES.remove(point, state)) {
+                TemporaryRecovery.deferRestore(state.recovery);
+            }
+        });
     }
 
     static void clearMemory() {

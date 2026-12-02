@@ -14,6 +14,7 @@ import org.bukkit.block.data.FaceAttachable;
 import org.bukkit.block.data.type.Switch;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Wolf;
+import org.bukkit.event.block.BlockPistonExtendEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.nio.file.Files;
@@ -84,6 +85,25 @@ public final class TemporaryRecoveryProbe {
         require(TemporaryPower.acquire(replacement.getLocation()) != null, "replacement pulse not applied");
         replacement.setType(Material.GOLD_BLOCK, false);
 
+        // Exercise the accepted-edit listener with an identical replacement.
+        // Synthetic piston event: isolate listener behavior from vanilla physics.
+        Block identical = base.clone().add(4, 0, 2).getBlock();
+        containLava(identical);
+        identical.setBlockData(originalLava, false);
+        new RemoveMagmaBlock(identical).schedule(2);
+        require(identical.getType() == Material.MAGMA_BLOCK, "identical replacement setup failed");
+        Block piston = base.clone().add(4, 2, 2).getBlock();
+        piston.setType(Material.PISTON, false);
+        BlockPistonExtendEvent accepted = new BlockPistonExtendEvent(piston, java.util.List.of(identical), BlockFace.UP);
+        Bukkit.getPluginManager().callEvent(accepted);
+        require(!accepted.isCancelled(), "synthetic replacement event was cancelled");
+        identical.setType(Material.AIR, false);
+        identical.setType(Material.MAGMA_BLOCK, false);
+        BlockData unrelated = Material.GOLD_BLOCK.createBlockData();
+        require(TemporaryRecovery.apply(identical.getLocation(), identical.getBlockData(), unrelated, 1000) == null,
+            "illegal transition was accepted");
+        require(identical.getType() == Material.MAGMA_BLOCK, "illegal transition changed block");
+
         Wolf tagged = spawnWolf(base.clone().add(0, 3, 2));
         Wolf ordinary = spawnWolf(base.clone().add(1, 3, 2));
         new RemoveWolf(tagged).schedule(6_000);
@@ -113,6 +133,7 @@ public final class TemporaryRecoveryProbe {
                 require(((Switch) power.getBlockData()).isPowered() && magma.getType() == Material.MAGMA_BLOCK,
                     "restart fixtures did not remain active");
                 require(replacement.getType() == Material.GOLD_BLOCK, "replacement overwritten before restart");
+                require(identical.getType() == Material.MAGMA_BLOCK, "old timer overwrote identical replacement");
                 require(tagged.isValid() && ordinary.isValid(), "long-lived wolves missing before restart");
                 probe.getLogger().info("TINKER_FOLIA_TEMPORARY_RECOVERY_PASS index=" + index
                     + " restart=false; stale generation; overlap; normal deadlines; active restart journals");
@@ -141,6 +162,8 @@ public final class TemporaryRecoveryProbe {
                 }
                 require(base.clone().add(4, 0, 0).getBlock().getType() == Material.GOLD_BLOCK,
                     "user replacement was overwritten during restart recovery");
+                require(base.clone().add(4, 0, 2).getBlock().getType() == Material.MAGMA_BLOCK,
+                    "restart overwrote identical replacement");
                 require(Arrays.stream(entities).anyMatch(entity -> entity.getUniqueId().equals(ordinary)),
                     "untagged wolf was removed during recovery");
                 probe.getLogger().info("TINKER_FOLIA_TEMPORARY_RECOVERY_PASS index=" + index

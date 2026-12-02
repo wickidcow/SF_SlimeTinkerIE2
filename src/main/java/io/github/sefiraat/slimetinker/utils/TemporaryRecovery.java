@@ -4,16 +4,25 @@ import io.github.sefiraat.slimetinker.runnables.event.RemovePoweredState;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
+import org.bukkit.block.data.Levelled;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Wolf;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.block.BlockMultiPlaceEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.block.BlockPistonExtendEvent;
+import org.bukkit.event.block.BlockPistonRetractEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.world.ChunkLoadEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
 import org.bukkit.event.world.EntitiesLoadEvent;
@@ -110,7 +119,7 @@ public final class TemporaryRecovery implements Listener {
     public static Handle apply(Location point, BlockData expected, BlockData applied, long lifetimeMillis) {
         TemporaryRecovery recovery = instance;
         if (recovery == null || !recovery.plugin.isEnabled() || !OwnedBlocks.accessible(point)
-            || lifetimeMillis <= 0 || expected.equals(applied)) return null;
+            || lifetimeMillis <= 0 || !allowedTransition(expected, applied)) return null;
         Block block = point.getBlock();
         if (!block.getBlockData().equals(expected)) return null;
         Chunk chunk = block.getChunk();
@@ -131,6 +140,14 @@ public final class TemporaryRecovery implements Listener {
         TemporaryRecovery recovery = instance;
         if (recovery != null && OwnedBlocks.accessible(point)) {
             recovery.restore(point.getChunk(), recovery.blockKey(point), false, null);
+        }
+    }
+
+    /** Queue recovery without reading or changing any world state, including during chunk unload. */
+    static void deferRestore(Handle handle) {
+        TemporaryRecovery recovery = instance;
+        if (recovery != null && handle != null) {
+            recovery.requested.add(new RestoreRequest(BlockKey.of(handle.location), handle.generation));
         }
     }
 
@@ -194,15 +211,81 @@ public final class TemporaryRecovery implements Listener {
     @EventHandler
     public void onChunkLoad(ChunkLoadEvent event) { visit(event.getChunk()); }
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onChunkUnload(ChunkUnloadEvent event) {
         if (!plugin.isEnabled() || instance != this) return;
         Chunk chunk = event.getChunk();
         if (!Bukkit.isOwnedByCurrentRegion(chunk.getWorld(), chunk.getX(), chunk.getZ())) return;
+        // The unload callback may follow the final chunk save snapshot. Never
+        // restore a block or edit its saved journal here. Retire live leases and
+        // request exact-generation recovery when the chunk is loaded again.
         RemovePoweredState.unloadChunk(chunk);
-        scan(chunk, true);
+        TemporaryPower.retireChunk(chunk);
+        PersistentDataContainer container = chunk.getPersistentDataContainer();
+        for (NamespacedKey key : new HashSet<>(container.getKeys())) {
+            if (!ourBlockKey(key)) continue;
+            SavedBlock saved = read(chunk, key);
+            if (saved == null) continue;
+            PersistentDataContainer tag = value(container, key, PersistentDataType.TAG_CONTAINER);
+            Integer x = value(tag, xKey, PersistentDataType.INTEGER);
+            Integer y = value(tag, yKey, PersistentDataType.INTEGER);
+            Integer z = value(tag, zKey, PersistentDataType.INTEGER);
+            if (x != null && y != null && z != null && (x >> 4) == chunk.getX()
+                && (z >> 4) == chunk.getZ() && key.equals(blockKey(x, y, z))) {
+                requested.add(new RestoreRequest(new BlockKey(chunk.getWorld().getUID(), x, y, z), saved.generation));
+            }
+        }
         ScheduledTask watcher = watchers.remove(ChunkKey.of(chunk));
         if (watcher != null) watcher.cancel();
+    }
+
+    // Accepted edits replace the identity of a block, even if the new
+    // BlockData is byte-for-byte identical to the old temporary state.
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBreak(BlockBreakEvent event) { invalidate(event.getBlock()); }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPlace(BlockPlaceEvent event) {
+        invalidate(event.getBlockPlaced());
+        if (event instanceof BlockMultiPlaceEvent multi) {
+            multi.getReplacedBlockStates().forEach(state -> invalidate(state.getBlock()));
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onBlockExplosion(BlockExplodeEvent event) { event.blockList().forEach(this::invalidate); }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onEntityExplosion(EntityExplodeEvent event) { event.blockList().forEach(this::invalidate); }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPistonExtend(BlockPistonExtendEvent event) {
+        event.getBlocks().forEach(block -> {
+            invalidate(block);
+            invalidate(block.getRelative(event.getDirection()));
+        });
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPistonRetract(BlockPistonRetractEvent event) {
+        event.getBlocks().forEach(block -> {
+            invalidate(block);
+            invalidate(block.getRelative(event.getDirection().getOppositeFace()));
+        });
+    }
+
+    private void invalidate(Block block) {
+        Location point = block.getLocation();
+        if (!plugin.isEnabled() || instance != this || !OwnedBlocks.accessible(point)) return;
+        Chunk chunk = block.getChunk();
+        NamespacedKey key = blockKey(point);
+        if (!chunk.getPersistentDataContainer().has(key)) return;
+        SavedBlock saved = read(chunk, key);
+        // An invalid/unknown record is retained for inspection, not erased.
+        if (saved == null) return;
+        chunk.getPersistentDataContainer().remove(key);
+        requested.remove(new RestoreRequest(BlockKey.of(point), saved.generation));
+        TemporaryPower.recovered(point, saved.generation);
     }
 
     @EventHandler
@@ -337,7 +420,23 @@ public final class TemporaryRecovery implements Listener {
             warn(key.toString(), "Invalid temporary block journal; retained without changing the world");
             return null;
         }
+        try {
+            if (!allowedTransition(Bukkit.createBlockData(original), Bukkit.createBlockData(applied))) {
+                warn(key.toString(), "Invalid temporary block transition; journal retained");
+                return null;
+            }
+        } catch (IllegalArgumentException failure) {
+            warn(key.toString(), "Unreadable temporary block transition; journal retained");
+            return null;
+        }
         return new SavedBlock(original, applied, generation, oldSession, expires);
+    }
+
+    private static boolean allowedTransition(BlockData original, BlockData applied) {
+        if (original instanceof Levelled lava && original.getMaterial() == Material.LAVA
+            && lava.getLevel() == 0 && applied.equals(Material.MAGMA_BLOCK.createBlockData())) return true;
+        BlockData powered = TemporaryPower.powered(original);
+        return powered != null && powered.equals(applied);
     }
 
     private void inspectWolf(Wolf wolf) {

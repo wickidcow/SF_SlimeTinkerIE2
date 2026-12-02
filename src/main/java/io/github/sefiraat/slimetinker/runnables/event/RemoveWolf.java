@@ -1,7 +1,6 @@
 package io.github.sefiraat.slimetinker.runnables.event;
 
-import io.github.sefiraat.slimetinker.SlimeTinker;
-import org.bukkit.Bukkit;
+import io.github.sefiraat.slimetinker.utils.TemporaryRecovery;
 import org.bukkit.entity.Wolf;
 
 public class RemoveWolf implements Runnable {
@@ -13,15 +12,12 @@ public class RemoveWolf implements Runnable {
     }
 
     public void schedule(long delay) {
-        // Entity scheduling follows the wolf if it moves between regions.
-        wolf.getScheduler().execute(SlimeTinker.getInstance(), this, null, delay);
+        // The tag survives unload/restart; entity scheduling follows the wolf between regions.
+        TemporaryRecovery.expireWolf(wolf, delay);
     }
 
     @Override
     public void run() {
-        if (!Bukkit.isOwnedByCurrentRegion(wolf)) {
-            throw new IllegalStateException("Wolf removal outside owning region");
-        }
-        wolf.remove();
+        TemporaryRecovery.recoverWolf(wolf);
     }
 }

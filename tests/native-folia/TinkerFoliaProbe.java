@@ -39,6 +39,7 @@ public final class TinkerFoliaProbe extends JavaPlugin {
             require(Bukkit.getMinecraftVersion().equals("26.3"), "wrong Minecraft");
             require(Bukkit.getPluginManager().isPluginEnabled("SlimeTinker"), "addon not enabled");
             require(Bukkit.getPluginManager().isPluginEnabled("Slimefun"), "core not enabled");
+            verifyMetricsDispatcher();
             World world = Bukkit.getWorld("tinker-folia-probe");
             require(world != null, "disposable world missing");
             Location a = new Location(world, 8.5, 80, 8.5);
@@ -54,6 +55,21 @@ public final class TinkerFoliaProbe extends JavaPlugin {
             });
         } catch (Throwable failure) { fail(failure); }
         return true;
+    }
+
+    private void verifyMetricsDispatcher() throws ReflectiveOperationException {
+        var addon = Bukkit.getPluginManager().getPlugin("SlimeTinker");
+        var metricsField = addon.getClass().getDeclaredField("metrics");
+        metricsField.setAccessible(true);
+        Object metrics = metricsField.get(addon);
+        require(metrics != null, "metrics lifecycle handle missing");
+        var baseField = metrics.getClass().getDeclaredField("metricsBase");
+        baseField.setAccessible(true);
+        Object base = baseField.get(metrics);
+        var submitField = base.getClass().getDeclaredField("submitTaskConsumer");
+        submitField.setAccessible(true);
+        require(submitField.get(base) == null, "metrics selected unsupported Bukkit scheduler on Folia");
+        getLogger().info("TINKER_FOLIA_METRICS_PASS Folia dispatcher selected; external reporting disabled in fixture");
     }
 
     private CompletableFuture<Void> ticket(Location point) {
@@ -170,11 +186,20 @@ public final class TinkerFoliaProbe extends JavaPlugin {
     private void verifySmelteries(Location a, Location b, boolean restart) {
         CompletableFuture<Void> first = smeltery(a.clone().add(2, 0, 0), 1, restart);
         CompletableFuture<Void> second = smeltery(b.clone().add(2, 0, 0), 2, restart);
-        CompletableFuture.allOf(first, second).whenComplete((ignored, failure) -> {
+        CompletableFuture<Void> modifiersA = ModifierConservationProbe.exercise(this, a.clone().add(0, 0, 4));
+        CompletableFuture<Void> modifiersB = ModifierConservationProbe.exercise(this, b.clone().add(0, 0, 4));
+        CompletableFuture<Void> swapsA = EntitySwapProbe.exercise(this, a.clone().add(0, 3, 6));
+        CompletableFuture<Void> swapsB = EntitySwapProbe.exercise(this, b.clone().add(0, 3, 6));
+        CompletableFuture<Void> players = PlayerGameplayProbe.exercise(this, a, b, restart);
+        CompletableFuture<Void> temporaryA = TemporaryRecoveryProbe.exercise(this, a.clone().add(-4, 0, -4), 1, restart);
+        CompletableFuture<Void> temporaryB = TemporaryRecoveryProbe.exercise(this, b.clone().add(-4, 0, -4), 2, restart);
+        CompletableFuture<Void> unloadA = TemporaryUnloadProbe.exercise(this, a, 1, restart);
+        CompletableFuture<Void> unloadB = TemporaryUnloadProbe.exercise(this, b, 2, restart);
+        CompletableFuture.allOf(first, second, modifiersA, modifiersB, swapsA, swapsB, players, temporaryA, temporaryB, unloadA, unloadB).whenComplete((ignored, failure) -> {
             if (failure != null) { fail(failure); return; }
             finish("PASS", restart
-                ? "two persisted smelteries: exact independent tanks and inventory after restart; second bucket processed"
-                : "distinct regions; redstone; exact item bytes; two independent smelteries processed first bucket");
+                ? "distinct owners; persisted player items and smelteries; exact temporary-state recovery; real chunk unload/load; protected crafting and movement after restart"
+                : "distinct owners; real player combat/crafting/movement; six guarded swap outcomes; exact item bytes; independent smelteries; durable temporary-state journals; real chunk unload/load");
         });
     }
 

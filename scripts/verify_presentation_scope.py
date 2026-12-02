@@ -2,6 +2,7 @@
 """Release-specific preservation check for 2.0.7; update deliberately for future work."""
 from pathlib import Path
 import hashlib
+import copy
 import subprocess
 import xml.etree.ElementTree as ET
 
@@ -196,10 +197,32 @@ runtime_pins.update({
     "src/main/java/io/github/sefiraat/slimetinker/utils/BlockUtils.java": "157816fa454ea7d9688625367e8bb9fa8536b325",
     "src/main/java/io/github/sefiraat/slimetinker/events/InteractionEvents.java": "b0db4e11a6cdc7a5d8063bffd03e380f9862dd37"
 })
+# Reviewed gameplay, cancellation, and durable temporary-state recovery.
+runtime_pins.update({
+    "src/main/java/io/github/sefiraat/slimetinker/SlimeTinker.java": "41082b812c7048d87058eed6475a579a8a26dc37",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedBlocks.java": "787a25ec2095de53cdd8d41e9e68cd796cf64837",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedEntitySwaps.java": "561d09035a6fad4f89b3011cc6d47496255e41a5",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedItemPulls.java": "cb075981ee0eb142fa690bfbd788c12f30435a21",
+    "src/main/java/io/github/sefiraat/slimetinker/events/EntityDamageEvents.java": "48f96439b306b4d7565b1af9141f37543321afe2",
+    "src/main/java/io/github/sefiraat/slimetinker/events/PlayerDamagedEvents.java": "a4e17c8e968f8bbb1b57555b556ebe6c174093b7",
+    "src/main/java/io/github/sefiraat/slimetinker/listeners/EntityDamagedListener.java": "dba5cb9d1128aa122d979a6d6d46e975a8dccc7d",
+    "src/main/java/io/github/sefiraat/slimetinker/listeners/PlayerDamagedListener.java": "cb40398444623854fa3b9afe04d6ace827f9ca48",
+    "src/main/java/io/github/sefiraat/slimetinker/listeners/PlayerInteractListener.java": "01021b2d9565c84cdde72b18cfd8045b7907d282",
+    "src/main/java/io/github/sefiraat/slimetinker/items/workstations/modificationstation/ModificationStation.java": "3be7df106bbadf81e1a33db9a00e245434b1032c",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedTeleports.java": "df0e35e923ae0cc1bcb9af71f13cb00be8de2f68",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/TemporaryRecovery.java": "44c5ad82e41fc4378babc48cf748e3229f2530d9",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/TemporaryPower.java": "c042c5aa530c8407049bb1d459ea259d0c741573",
+    "src/main/java/io/github/sefiraat/slimetinker/runnables/event/RemovePoweredState.java": "0d6dfaf1e7d2ebee7ebaa0ec4a1d3c3cfb5e97bf",
+    "src/main/java/io/github/sefiraat/slimetinker/runnables/event/RemoveMagmaBlock.java": "4c96b1d6931248b38a0c6057f727f60028d4e70e",
+    "src/main/java/io/github/sefiraat/slimetinker/runnables/event/RemoveWolf.java": "fb57d20bfb0b408c96dfe11651b5d9513c08a218",
+    "src/main/java/io/github/sefiraat/slimetinker/events/TickEvents.java": "646216ba446f1013d240f26338f9ae9defbf69b8",
+    "src/main/java/io/github/sefiraat/slimetinker/listeners/EntityKilledListener.java": "fd5e90a9b8f5662e517b52a8fa77c2cf93d0bb29",
+})
 for path, expected in runtime_pins.items():
     assert blob(Path(path).read_bytes()) == expected, ('Unreviewed runtime change', path)
-assert set(changed) == {PATH, HELPER, CASTS, TRAIL_HELPER} | set(runtime_pins), ('Unexpected production/resource changes', changed)
-assert 'folia-supported:' not in Path('src/main/resources/plugin.yml').read_text(), 'Partial scheduler migration must not claim Folia support'
+PLUGIN = 'src/main/resources/plugin.yml'
+assert set(changed) == {PATH, HELPER, CASTS, TRAIL_HELPER, PLUGIN} | set(runtime_pins), ('Unexpected production/resource changes', changed)
+assert Path(PLUGIN).read_bytes() == old(PLUGIN).rstrip(b'\n') + b'\nfolia-supported: true\n', 'Only reviewed native Folia admission may change the historical descriptor'
 ns = {'m': 'http://maven.apache.org/POM/4.0.0'}
 before, after = ET.fromstring(old('pom.xml')), ET.parse('pom.xml').getroot()
 for name in ('groupId', 'artifactId', 'licenses', 'developers', 'scm', 'distributionManagement', 'profiles'):
@@ -210,5 +233,14 @@ for node in before.findall('m:dependencies/m:dependency', ns):
     if (group, artifact) in {('io.papermc.paper', 'paper-api'), ('com.github.SlimefunGuguProject', 'Slimefun4')}:
         continue
     matching = [d for d in after.findall('m:dependencies/m:dependency', ns) if d.findtext('m:groupId', namespaces=ns) == group and d.findtext('m:artifactId', namespaces=ns) == artifact]
+    if (group, artifact) == ('org.bstats', 'bstats-bukkit'):
+        # Reviewed Folia runtime fix: 3.0.0 schedules through BukkitScheduler;
+        # 3.2.1 detects Folia and supplies no main-thread scheduler callback.
+        assert node.findtext('m:version', namespaces=ns) == '3.0.0'
+        assert len(matching) == 1 and matching[0].findtext('m:version', namespaces=ns) == '3.2.1'
+        normalized = copy.deepcopy(matching[0])
+        normalized.find('m:version', ns).text = '3.0.0'
+        assert ET.tostring(node) == ET.tostring(normalized), 'Changed non-version bStats declaration'
+        continue
     assert len(matching) == 1 and ET.tostring(node) == ET.tostring(matching[0]), ('Changed dependency', group, artifact)
 print('Pinned historical item presentation and reviewed scheduler phases 1, 2a, 2b, 2c, 2d, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 2l, 2m, 2n, 2o, 2p and 2q; identities, resources, dependencies and credits retained.')

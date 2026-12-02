@@ -1,0 +1,153 @@
+name: Publish new SlimeTinker release
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Successful Build SlimeTinker master-push run for this exact master commit
+        required: true
+        type: string
+      publish:
+        description: Publish the verified new version (false only prepares the reviewable release artifact)
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: slimetinker-new-release
+  cancel-in-progress: false
+
+env:
+  VERSION: '2.0.8'
+  BUILD_RUN_ID: ${{ inputs.build_run_id }}
+
+jobs:
+  validate:
+    name: Admit exact master build and native evidence
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && github.repository == 'wickidcow/SF_SlimeTinkerIE2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      candidate_artifact: ${{ steps.receipt.outputs.candidate_artifact }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify immutable publication and historical retirement guards
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_release_gate.py' -v
+          python3 -m unittest discover -s scripts -p 'test_legacy_publish_guard.py' -v
+          python3 scripts/check_legacy_publish_guard.py .github/workflows/build.yml
+      - name: Admit successful same-source master-push build
+        id: admission
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/release_gate.py admit --source "$GITHUB_SHA" --run-id "$BUILD_RUN_ID" --version "$VERSION"
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ steps.admission.outputs.jar_id }}
+          run-id: ${{ steps.admission.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: evidence/raw
+          merge-multiple: true
+          skip-decompress: true
+          digest-mismatch: error
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ steps.admission.outputs.build_id }}
+          run-id: ${{ steps.admission.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: evidence/build
+          merge-multiple: true
+          digest-mismatch: error
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ steps.admission.outputs.core_id }}
+          run-id: ${{ steps.admission.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: evidence/core
+          merge-multiple: true
+          digest-mismatch: error
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ steps.admission.outputs.paper_1_21_11_id }}
+          run-id: ${{ steps.admission.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: evidence/paper-1.21.11
+          merge-multiple: true
+          digest-mismatch: error
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ steps.admission.outputs.paper_26_2_id }}
+          run-id: ${{ steps.admission.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: evidence/paper-26.2
+          merge-multiple: true
+          digest-mismatch: error
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ steps.admission.outputs.paper_26_3_id }}
+          run-id: ${{ steps.admission.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: evidence/paper-26.3
+          merge-multiple: true
+          digest-mismatch: error
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ steps.admission.outputs.folia_id }}
+          run-id: ${{ steps.admission.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: evidence/folia
+          merge-multiple: true
+          digest-mismatch: error
+      - name: Verify raw JAR, native startup/recovery, two players, and restart receipts
+        run: |
+          python3 scripts/release_gate.py verify --source "$GITHUB_SHA" --run-id "$BUILD_RUN_ID" --version "$VERSION"
+      - name: Record the concrete candidate
+        id: receipt
+        run: |
+          printf 'candidate_artifact=slimetinker-release-candidate-%s-%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          cat release-candidate/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+          printf '\nValidated Build SlimeTinker run %s at source %s.\n' "$BUILD_RUN_ID" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.receipt.outputs.candidate_artifact }}
+          path: release-candidate/
+          if-no-files-found: error
+      - name: Report preparation-only result
+        if: ${{ !inputs.publish }}
+        run: echo 'Preparation passed; publish=false created no tag or release.' >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish only the verified new immutable version
+    needs: validate
+    if: inputs.publish == true && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && github.repository == 'wickidcow/SF_SlimeTinkerIE2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      RELEASE_PUBLISH: 'true'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.validate.outputs.candidate_artifact }}
+          path: release-candidate
+          digest-mismatch: error
+      - name: Recheck live admission and create a fresh tag and verified release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/release_gate.py publish --source "$GITHUB_SHA" --run-id "$BUILD_RUN_ID" --version "$VERSION"
+          cat release-candidate/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"

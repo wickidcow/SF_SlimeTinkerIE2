@@ -19,3 +19,4 @@ commands:
     description: /slimetinker
     usage: /slimetinker <sub>
     aliases: [ st, tinker ]
+folia-supported: true

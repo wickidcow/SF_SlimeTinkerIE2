@@ -9,11 +9,14 @@ import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
+import org.bukkit.util.Vector;
 
 import java.util.UUID;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.function.Consumer;
 
@@ -21,6 +24,7 @@ import java.util.function.Consumer;
 public final class OwnedItemPulls {
 
     private static final ConcurrentMap<UUID, Object> IN_FLIGHT = new ConcurrentHashMap<>();
+    private static final Set<PendingMove> WAITING = ConcurrentHashMap.newKeySet();
 
     private OwnedItemPulls() {}
 
@@ -39,7 +43,7 @@ public final class OwnedItemPulls {
         }
         if (!target.isValid() || !target.getWorld().equals(origin.getWorld())) return;
         Location destination = destination(target.getLocation(), origin, halfway, horizontalOffset);
-        submit(IN_FLIGHT, target.getUniqueId(), () -> target.teleportAsync(destination));
+        submit(IN_FLIGHT, target.getUniqueId(), () -> OwnedTeleports.move(target, destination));
     }
 
     /**
@@ -47,26 +51,127 @@ public final class OwnedItemPulls {
      * per-entity token as attraction. Completion only touches the player's owner.
      */
     public static boolean teleportOwned(Player player, Location destination, Consumer<Boolean> completion) {
-        if (!Bukkit.isOwnedByCurrentRegion(player)) {
-            throw new IllegalStateException("Player teleport outside owner");
+        return teleportOwned((Entity) player, destination, completion);
+    }
+
+    /** Requests movement on the next entity tick so the triggering event can finish safely. */
+    public static boolean teleportOwned(Entity target, Location destination, Consumer<Boolean> completion) {
+        if (!Bukkit.isOwnedByCurrentRegion(target)) {
+            throw new IllegalStateException("Entity teleport outside owner");
         }
-        if (!player.isOnline() || !player.isValid() || destination == null
+        if (!available(target) || destination == null
             || destination.getWorld() == null || !finite(destination)) return false;
         SlimeTinker plugin = SlimeTinker.getInstance();
+        if (plugin == null || !plugin.isEnabled()) return false;
         Location point = destination.clone();
-        return submit(IN_FLIGHT, player.getUniqueId(), () -> {
-            CompletableFuture<Boolean> future = player.teleportAsync(point);
+        return submit(IN_FLIGHT, target.getUniqueId(), () -> {
+            CompletableFuture<Boolean> future = runOwnedLater(target, () -> OwnedTeleports.move(target, point));
             future.whenComplete((success, failure) -> {
                 if (!plugin.isEnabled()) return;
-                player.getScheduler().execute(plugin, () -> {
-                    if (plugin.isEnabled() && player.isOnline() && player.isValid()
-                        && Bukkit.isOwnedByCurrentRegion(player)) {
+                target.getScheduler().execute(plugin, () -> {
+                    if (plugin.isEnabled() && Bukkit.isOwnedByCurrentRegion(target) && available(target)) {
                         completion.accept(failure == null && Boolean.TRUE.equals(success));
                     }
                 }, null, 1);
             });
             return future;
         });
+    }
+
+    static boolean available(Entity target) {
+        return target.isValid() && (!(target instanceof Player player) || player.isOnline());
+    }
+
+    /** Changes facing at the entity's current position when its next owner tick runs. */
+    public static boolean faceOwned(Entity target, Vector direction) {
+        if (!Bukkit.isOwnedByCurrentRegion(target)) {
+            throw new IllegalStateException("Entity facing outside owner");
+        }
+        if (!available(target) || direction == null || !Double.isFinite(direction.getX())
+            || !Double.isFinite(direction.getY()) || !Double.isFinite(direction.getZ())
+            || direction.lengthSquared() == 0) return false;
+        Vector facing = direction.clone();
+        return submit(IN_FLIGHT, target.getUniqueId(), () -> runOwnedLater(target,
+            () -> OwnedTeleports.move(target, target.getLocation().setDirection(facing))));
+    }
+
+    /** Every delayed action is claimed once, including retirement and disable paths. */
+    static CompletableFuture<Boolean> runOwnedLater(Entity target, Supplier<CompletableFuture<Boolean>> action) {
+        SlimeTinker plugin = SlimeTinker.getInstance();
+        if (plugin == null || !plugin.isEnabled()) return CompletableFuture.completedFuture(false);
+        PendingMove waiting = new PendingMove();
+        WAITING.add(waiting);
+        waiting.result.whenComplete((success, failure) -> WAITING.remove(waiting));
+        try {
+            if (!plugin.isEnabled() || !target.getScheduler().execute(plugin, () -> {
+                if (!waiting.claimed.compareAndSet(false, true)) return;
+                WAITING.remove(waiting);
+                try {
+                    if (!plugin.isEnabled() || !Bukkit.isOwnedByCurrentRegion(target) || !available(target)) {
+                        waiting.result.complete(false);
+                        return;
+                    }
+                    action.get().whenComplete((success, failure) -> {
+                        if (failure != null) waiting.result.completeExceptionally(failure);
+                        else waiting.result.complete(Boolean.TRUE.equals(success));
+                    });
+                } catch (RuntimeException | Error failure) {
+                    waiting.result.completeExceptionally(failure);
+                }
+            }, waiting::cancel, 1)) waiting.cancel();
+        } catch (RuntimeException | Error failure) {
+            if (waiting.claimed.compareAndSet(false, true)) waiting.result.completeExceptionally(failure);
+        }
+        return waiting.result;
+    }
+
+    /** Stops callbacks that have not started; in-flight API futures retain their completion handlers. */
+    public static void shutdown() {
+        for (PendingMove waiting : WAITING) waiting.cancel();
+    }
+
+    private static final class PendingMove {
+        private final AtomicBoolean claimed = new AtomicBoolean();
+        private final CompletableFuture<Boolean> result = new CompletableFuture<>();
+
+        private void cancel() {
+            if (claimed.compareAndSet(false, true)) result.complete(false);
+        }
+    }
+
+    static Reservation reserve(UUID first, UUID second) {
+        return reserve(IN_FLIGHT, first, second);
+    }
+
+    static Reservation reserve(ConcurrentMap<UUID, Object> pending, UUID first, UUID second) {
+        if (first.equals(second)) return null;
+        Object token = new Object();
+        if (pending.putIfAbsent(first, token) != null) return null;
+        if (pending.putIfAbsent(second, token) != null) {
+            pending.remove(first, token);
+            return null;
+        }
+        return new Reservation(pending, first, second, token);
+    }
+
+    static final class Reservation implements AutoCloseable {
+        private final ConcurrentMap<UUID, Object> pending;
+        private final UUID first;
+        private final UUID second;
+        private final Object token;
+
+        private Reservation(ConcurrentMap<UUID, Object> pending, UUID first, UUID second, Object token) {
+            this.pending = pending;
+            this.first = first;
+            this.second = second;
+            this.token = token;
+        }
+
+        @Override
+        public void close() {
+            pending.remove(first, token);
+            pending.remove(second, token);
+        }
     }
 
     static boolean finite(Location point) {
@@ -82,14 +187,21 @@ public final class OwnedItemPulls {
         if (!Bukkit.isOwnedByCurrentRegion(target)) {
             throw new IllegalStateException("Magic teleport outside target owner");
         }
-        if (!target.isValid()) return;
+        if (!target.isValid() || destination == null || destination.getWorld() == null
+            || !finite(destination) || effectOrigin == null || !finite(effectOrigin)) return;
         Location initial = target.getLocation();
         Location point = destination.clone();
         Location visual = effectOrigin.clone();
         SlimeTinker plugin = SlimeTinker.getInstance();
+        if (plugin == null || !plugin.isEnabled()) return;
         submit(IN_FLIGHT, target.getUniqueId(), () -> {
-            CompletableFuture<Boolean> result = new CompletableFuture<>();
+            PendingMove destinationCheck = new PendingMove();
+            CompletableFuture<Boolean> result = destinationCheck.result;
+            WAITING.add(destinationCheck);
+            result.whenComplete((success, failure) -> WAITING.remove(destinationCheck));
             Runnable check = () -> {
+                if (!destinationCheck.claimed.compareAndSet(false, true)) return;
+                WAITING.remove(destinationCheck);
                 try {
                     if (!plugin.isEnabled()) { result.complete(false); return; }
                     if (!Bukkit.isOwnedByCurrentRegion(point)) {
@@ -103,40 +215,26 @@ public final class OwnedItemPulls {
                         result.complete(false);
                         return;
                     }
-                    Runnable move = () -> {
-                        try {
-                            if (!plugin.isEnabled()) { result.complete(false); return; }
-                            if (!Bukkit.isOwnedByCurrentRegion(target)) {
-                                throw new IllegalStateException("Magic movement outside target owner");
+                    runOwnedLater(target, () -> stillNear(initial, target.getLocation())
+                        ? OwnedTeleports.move(target, point, true) : CompletableFuture.completedFuture(false))
+                        .whenComplete((success, failure) -> {
+                            if (failure != null) result.completeExceptionally(failure);
+                            else result.complete(Boolean.TRUE.equals(success));
+                            if (Boolean.TRUE.equals(success) && plugin.isEnabled()) {
+                                OwnedParticles.play(Effect.ENDEREYE_LAUNCH, visual, 10);
                             }
-                            if (!target.isValid() || !stillNear(initial, target.getLocation())) {
-                                result.complete(false);
-                                return;
-                            }
-                            target.teleportAsync(point).whenComplete((success, failure) -> {
-                                if (failure != null) {
-                                    result.completeExceptionally(failure);
-                                    return;
-                                }
-                                result.complete(success);
-                                if (Boolean.TRUE.equals(success) && plugin.isEnabled()) {
-                                    OwnedParticles.play(Effect.ENDEREYE_LAUNCH, visual, 10);
-                                }
-                            });
-                        } catch (RuntimeException | Error failure) {
-                            result.completeExceptionally(failure);
-                        }
-                    };
-                    if (Bukkit.isOwnedByCurrentRegion(target)) move.run();
-                    else if (!target.getScheduler().execute(plugin, move, () -> result.complete(false), 1)) {
-                        result.complete(false);
-                    }
+                        });
                 } catch (RuntimeException | Error failure) {
                     result.completeExceptionally(failure);
                 }
             };
-            if (Bukkit.isOwnedByCurrentRegion(point)) check.run();
-            else Bukkit.getRegionScheduler().execute(plugin, point, check);
+            try {
+                if (Bukkit.isOwnedByCurrentRegion(point)) check.run();
+                else Bukkit.getRegionScheduler().execute(plugin, point, check);
+            } catch (RuntimeException | Error failure) {
+                destinationCheck.claimed.set(true);
+                result.completeExceptionally(failure);
+            }
             return result;
         });
     }

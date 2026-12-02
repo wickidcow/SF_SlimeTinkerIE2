@@ -9,6 +9,7 @@ import io.github.sefiraat.slimetinker.utils.Keys;
 import io.github.sefiraat.slimetinker.utils.OwnedTargets;
 import io.github.sefiraat.slimetinker.utils.OwnedBlocks;
 import io.github.sefiraat.slimetinker.utils.OwnedParticles;
+import io.github.sefiraat.slimetinker.utils.OwnedItemPulls;
 import io.github.sefiraat.slimetinker.utils.ThemeUtils;
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 import io.github.thebusybiscuit.slimefun4.libraries.dough.data.persistent.PersistentDataAPI;
@@ -64,10 +65,7 @@ public final class EntityDamageEvents {
             int rndZ = ThreadLocalRandom.current().nextInt(-25, 26);
             Entity entity = friend.getDamagedEntity();
             Location location = entity.getLocation().clone().add(rndX, rndY, rndZ);
-            if (entity.getWorld().getBlockAt(location).getType() == Material.AIR) {
-                entity.teleport(location);
-                entity.getWorld().playEffect(friend.getPlayer().getLocation(), Effect.ENDEREYE_LAUNCH, 10);
-            }
+            OwnedItemPulls.teleportToAirOwned(entity, location, friend.getPlayer().getLocation());
         }
     }
 
@@ -355,8 +353,10 @@ public final class EntityDamageEvents {
 
         ItemStack i = friend.getTool();
         if (!ItemUtils.onCooldown(i, "WARP")) {
-            friend.getDamagedEntity().teleport(friend.getDamagedEntity().getLocation().clone().setDirection(friend.getPlayer().getLocation().getDirection()));
-            ItemUtils.setCooldown(i, "WARP", 20000);
+            Entity target = friend.getDamagedEntity();
+            if (OwnedItemPulls.faceOwned(target, friend.getPlayer().getLocation().getDirection())) {
+                ItemUtils.setCooldown(i, "WARP", 20000);
+            }
         } else {
             friend.getPlayer().sendMessage(ThemeUtils.WARNING + "This skill is on cooldown");
         }

@@ -31,15 +31,20 @@ public final class OwnedBlocks {
             && world.isChunkLoaded(point.getBlockX() >> 4, point.getBlockZ() >> 4);
     }
 
-    /** Preflight the complete bounding rectangle of a short ray before any Bukkit block traversal. */
+    /**
+     * Preflight the complete block-iterator window before Bukkit traverses a ray.
+     * BlockIterator rounds to grid planes and can visit blocks beyond the exact
+     * geometric endpoint, so the endpoint rectangle alone is not sufficient.
+     */
     public static boolean loadedRayWindow(Location start, Location end) {
         World world = start.getWorld();
         if (world == null || !world.equals(end.getWorld())
             || !OwnedItemPulls.finite(start) || !OwnedItemPulls.finite(end)) return false;
-        int minX = Math.min(start.getBlockX(), end.getBlockX()) >> 4;
-        int maxX = Math.max(start.getBlockX(), end.getBlockX()) >> 4;
-        int minZ = Math.min(start.getBlockZ(), end.getBlockZ()) >> 4;
-        int maxZ = Math.max(start.getBlockZ(), end.getBlockZ()) >> 4;
+        RayWindow window = RayWindow.covering(start, end);
+        int minX = window.minX();
+        int maxX = window.maxX();
+        int minZ = window.minZ();
+        int maxZ = window.maxZ();
         if (!Bukkit.isOwnedByCurrentRegion(world, minX, minZ, maxX, maxZ)) return false;
         for (int x = minX; x <= maxX; x++) {
             for (int z = minZ; z <= maxZ; z++) {
@@ -47,6 +52,17 @@ public final class OwnedBlocks {
             }
         }
         return true;
+    }
+
+    record RayWindow(int minX, int minZ, int maxX, int maxZ) {
+        static RayWindow covering(Location start, Location end) {
+            // Two blocks include the rounded final plane and secondary steps.
+            return new RayWindow(
+                (Math.min(start.getBlockX(), end.getBlockX()) - 2) >> 4,
+                (Math.min(start.getBlockZ(), end.getBlockZ()) - 2) >> 4,
+                (Math.max(start.getBlockX(), end.getBlockX()) + 2) >> 4,
+                (Math.max(start.getBlockZ(), end.getBlockZ()) + 2) >> 4);
+        }
     }
 
     public static boolean canTrace(Player player, int distance) {

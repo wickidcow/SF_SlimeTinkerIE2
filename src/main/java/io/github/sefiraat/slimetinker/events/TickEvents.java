@@ -575,7 +575,6 @@ public final class TickEvents {
                 if (b.getType() == Material.LAVA) {
                     Levelled l = (Levelled) b.getBlockData();
                     if (l.getLevel() == 0) {
-                        b.setType(Material.MAGMA_BLOCK);
                         RemoveMagmaBlock task = new RemoveMagmaBlock(b);
                         task.schedule(100);
                     }

@@ -12,10 +12,13 @@ import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.Event;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.EquipmentSlot;
 
 import static io.github.sefiraat.slimetinker.events.friend.EventChannels.checkArmour;
 import static io.github.sefiraat.slimetinker.events.friend.EventChannels.checkTool;
@@ -24,9 +27,11 @@ import static io.github.sefiraat.slimetinker.events.friend.EventChannels.settleP
 public class PlayerInteractListener implements Listener {
 
     @SuppressWarnings("unused")
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGH)
     public void onInteract(PlayerInteractEvent event) {
-
+        // Air interactions can be cancelled by vanilla while item use is still
+        // allowed. Respect the item-use result and process the main hand once.
+        if (event.getHand() != EquipmentSlot.HAND || event.useItemInHand() == Event.Result.DENY) return;
         Player player = event.getPlayer();
         if (!Bukkit.isOwnedByCurrentRegion(player) || (event.getClickedBlock() != null
             && !Bukkit.isOwnedByCurrentRegion(event.getClickedBlock().getLocation()))) return;
@@ -45,9 +50,11 @@ public class PlayerInteractListener implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGH)
     public void onTillOrPath(PlayerInteractEvent event) {
-        if (event.getAction() == Action.RIGHT_CLICK_BLOCK && Bukkit.isOwnedByCurrentRegion(event.getPlayer())
+        if (event.getHand() == EquipmentSlot.HAND && event.useInteractedBlock() != Event.Result.DENY
+            && event.useItemInHand() != Event.Result.DENY
+            && event.getAction() == Action.RIGHT_CLICK_BLOCK && Bukkit.isOwnedByCurrentRegion(event.getPlayer())
             && event.getClickedBlock() != null && Bukkit.isOwnedByCurrentRegion(event.getClickedBlock().getLocation())) {
             ItemStack itemStack = event.getItem();
             if (eventIsTinkersTillOrPath(itemStack, event.getClickedBlock())) {

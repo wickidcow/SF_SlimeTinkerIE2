@@ -1,0 +1,9 @@
+name: TinkerFoliaProbe
+main: io.github.wickidcow.validation.TinkerFoliaProbe
+version: 1.0
+api-version: '1.21'
+folia-supported: true
+depend: [Slimefun, SlimeTinker]
+commands:
+  tinkerfoliaprobe:
+    description: Disposable console-only native Folia probe

@@ -22,10 +22,10 @@ public final class TemporaryBlockListener implements Listener {
         var world = chunk.getWorld();
         int x = chunk.getX(), z = chunk.getZ();
         Location point = new Location(world, x << 4, 0, z << 4);
-        if (Bukkit.isOwnedByCurrentRegion(point)) TemporaryBlocks.recoverChunk(chunk, false);
+        if (Bukkit.isOwnedByCurrentRegion(point)) TemporaryBlocks.recoverChunk(chunk);
         else Bukkit.getRegionScheduler().execute(SlimeTinker.getInstance(), point, () -> {
             if (Bukkit.isOwnedByCurrentRegion(point) && world.isChunkLoaded(x, z)) {
-                TemporaryBlocks.recoverChunk(world.getChunkAt(x, z), false);
+                TemporaryBlocks.recoverChunk(world.getChunkAt(x, z));
             }
         });
     }
@@ -33,8 +33,7 @@ public final class TemporaryBlockListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onUnload(ChunkUnloadEvent event) {
         var chunk = event.getChunk();
-        Location point = new Location(chunk.getWorld(), chunk.getX() << 4, 0, chunk.getZ() << 4);
-        if (Bukkit.isOwnedByCurrentRegion(point)) TemporaryBlocks.recoverChunk(chunk, true);
+        TemporaryBlocks.retireChunk(chunk.getWorld().getUID(), chunk.getX(), chunk.getZ());
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

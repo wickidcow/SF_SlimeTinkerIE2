@@ -28,16 +28,23 @@ import java.util.regex.Pattern;
 public final class TemporaryBlocks {
     private static final String PREFIX = "temporary_block_v1/";
     private static final Pattern COORDINATES = Pattern.compile("([0-9]{1,2})/(-?[0-9]{1,5})/([0-9]{1,2})");
-    private static final ConcurrentMap<Location, Lease> ACTIVE = new ConcurrentHashMap<>();
+    private record BlockKey(UUID world, int x, int y, int z) {
+        static BlockKey of(Block block) {
+            return new BlockKey(block.getWorld().getUID(), block.getX(), block.getY(), block.getZ());
+        }
+    }
+    private static final ConcurrentMap<BlockKey, Lease> ACTIVE = new ConcurrentHashMap<>();
 
     private TemporaryBlocks() {}
 
     public static final class Lease {
         private final Location point;
         private final String receipt;
-        private Lease(Location point, String receipt) {
+        private final BlockKey key;
+        private Lease(Location point, String receipt, BlockKey key) {
             this.point = point;
             this.receipt = receipt;
+            this.key = key;
         }
         public Location location() { return point.clone(); }
     }
@@ -75,14 +82,14 @@ public final class TemporaryBlocks {
         NamespacedKey key = key(block);
         if (data.has(key)) return null; // Never overwrite a live or unresolved receipt.
         String receipt = UUID.randomUUID() + "\n" + original.getAsString() + "\n" + forced.getAsString();
-        Lease lease = new Lease(point, receipt);
+        Lease lease = new Lease(point, receipt, BlockKey.of(block));
         data.set(key, PersistentDataType.STRING, receipt);
-        ACTIVE.put(point, lease);
+        ACTIVE.put(lease.key, lease);
         try {
             block.setBlockData(forced);
             return lease;
         } catch (RuntimeException | Error failure) {
-            ACTIVE.remove(point, lease);
+            ACTIVE.remove(lease.key, lease);
             // Retain the receipt if the setter partially applied the change.
             throw failure;
         }
@@ -91,7 +98,7 @@ public final class TemporaryBlocks {
     static boolean current(Lease lease) {
         if (!OwnedBlocks.accessible(lease.point)) return false;
         Block block = lease.point.getBlock();
-        return ACTIVE.get(lease.point) == lease && lease.receipt.equals(
+        return ACTIVE.get(lease.key) == lease && lease.receipt.equals(
             block.getChunk().getPersistentDataContainer().get(key(block), PersistentDataType.STRING));
     }
 
@@ -99,7 +106,7 @@ public final class TemporaryBlocks {
     public static void release(Lease lease) {
         Location point = lease.point;
         if (!Bukkit.isOwnedByCurrentRegion(point)) throw new IllegalStateException("Temporary block outside owner");
-        ACTIVE.remove(point, lease);
+        ACTIVE.remove(lease.key, lease);
         if (!OwnedBlocks.accessible(point)) return; // Chunk load will recover the retained receipt.
         Block block = point.getBlock();
         PersistentDataContainer data = block.getChunk().getPersistentDataContainer();
@@ -116,17 +123,26 @@ public final class TemporaryBlocks {
         PersistentDataContainer data = block.getChunk().getPersistentDataContainer();
         NamespacedKey key = key(block);
         if (data.has(key)) {
-            ACTIVE.remove(point);
+            ACTIVE.remove(BlockKey.of(block));
             data.remove(key);
         }
     }
 
     /**
-     * Called on the chunk owner at load/unload. On load skip newly acquired
-     * in-process leases; on unload retire those leases so stale timers cannot
-     * restore over a later replacement. Invalid receipts remain for inspection.
+     * Unload may occur after a chunk's final save snapshot. Never mutate its
+     * blocks or PDC there: retire in-memory tokens and let the saved receipt
+     * be recovered when the chunk next loads. No Bukkit world reads are needed.
      */
-    public static void recoverChunk(Chunk chunk, boolean unloading) {
+    public static void retireChunk(UUID world, int chunkX, int chunkZ) {
+        ACTIVE.forEach((key, lease) -> {
+            if (key.world.equals(world) && (key.x >> 4) == chunkX && (key.z >> 4) == chunkZ) {
+                ACTIVE.remove(key, lease);
+            }
+        });
+    }
+
+    /** Called on the chunk owner after load. Invalid receipts remain for inspection. */
+    public static void recoverChunk(Chunk chunk) {
         Location owner = new Location(chunk.getWorld(), chunk.getX() << 4, 0, chunk.getZ() << 4);
         if (!Bukkit.isOwnedByCurrentRegion(owner)) throw new IllegalStateException("Chunk recovery outside owner");
         PersistentDataContainer data = chunk.getPersistentDataContainer();
@@ -141,9 +157,8 @@ public final class TemporaryBlocks {
             if (x > 15 || z > 15 || y < chunk.getWorld().getMinHeight() || y >= chunk.getWorld().getMaxHeight()) continue;
             Block block = chunk.getBlock(x, y, z);
             String receipt = data.get(key, PersistentDataType.STRING);
-            Lease active = ACTIVE.get(block.getLocation());
-            if (!unloading && active != null && active.receipt.equals(receipt)) continue;
-            if (unloading && active != null) ACTIVE.remove(block.getLocation(), active);
+            Lease active = ACTIVE.get(BlockKey.of(block));
+            if (active != null && active.receipt.equals(receipt)) continue;
             if (receipt == null) continue;
             restore(block, data, key, receipt, false);
         }

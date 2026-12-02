@@ -36,7 +36,12 @@ public final class TemporaryPower {
             previous.retain();
             return new Lease(key, previous);
         }
-        if (previous != null) STATES.remove(key, previous);
+        if (previous != null && STATES.remove(key, previous)) {
+            // Retire the superseded exact receipt even if a different powerable
+            // block has replaced the old one. Re-read after conditional recovery.
+            TemporaryBlocks.release(previous.lease);
+            current = block.getBlockData();
+        }
         BlockData forced = TemporaryBlocks.powered(current);
         if (forced == null) return null;
         TemporaryBlocks.Lease recovery = TemporaryBlocks.apply(block, forced);

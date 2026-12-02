@@ -198,9 +198,9 @@ runtime_pins.update({
 })
 # Chunk-owned temporary block recovery; keep all other production pins intact.
 runtime_pins.update({
-    "src/main/java/io/github/sefiraat/slimetinker/utils/TemporaryBlocks.java": "ed587413fa7e7e70407d0d0f6879c34f4144671a",
-    "src/main/java/io/github/sefiraat/slimetinker/listeners/TemporaryBlockListener.java": "eb9ca8478325cffdaf11d1c88e6c5c24ee5f48d8",
-    "src/main/java/io/github/sefiraat/slimetinker/utils/TemporaryPower.java": "6299d32674e286861ba4d6f7b548ecfba8700522",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/TemporaryBlocks.java": "3ef068e1c410ce3a4c646e26039525e871260324",
+    "src/main/java/io/github/sefiraat/slimetinker/listeners/TemporaryBlockListener.java": "ed9cccd595c8a172c7d481f26c73c813cdf6456b",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/TemporaryPower.java": "db9098a1635acb7e6730ec271997925ae3f55d05",
     "src/main/java/io/github/sefiraat/slimetinker/runnables/event/RemoveMagmaBlock.java": "d7dec77786af2a51e41453d282ebf4a4b6ac272b",
     "src/main/java/io/github/sefiraat/slimetinker/events/TickEvents.java": "ad090958c9f97e6855866981881159dd53027428",
     "src/main/java/io/github/sefiraat/slimetinker/listeners/ListenerManager.java": "fcfd72059edc713638cd3281105ea13c0ac72f26"

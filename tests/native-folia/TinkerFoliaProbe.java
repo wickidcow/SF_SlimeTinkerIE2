@@ -293,6 +293,9 @@ public final class TinkerFoliaProbe extends JavaPlugin {
         require(RemoveMagmaBlock.solidify(magma, 1200), "pending magma lease");
         require(magma.getType() == Material.MAGMA_BLOCK && ((Switch) power.getBlockData()).isPowered(),
             "temporary changes not active before shutdown");
+        require(power.getChunk().getPersistentDataContainer().getKeys().stream()
+            .filter(key -> key.getKey().startsWith("temporary_block_v1/")).count() == 3,
+            "three pending recovery receipts must be saved with the chunk");
         getLogger().info("TINKER_FOLIA_TEMPORARY_SEED index=" + index);
     }
 

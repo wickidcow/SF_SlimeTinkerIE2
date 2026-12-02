@@ -2,6 +2,7 @@ package io.github.sefiraat.slimetinker.utils;
 
 import io.github.sefiraat.slimetinker.SlimeTinker;
 import org.bukkit.Location;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 
@@ -11,7 +12,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.Supplier;
 
-/** Item attraction must not synchronously teleport a foreign-region entity. */
+/** Attraction traits share one nonblocking teleport token per entity. */
 public final class OwnedItemPulls {
 
     private static final ConcurrentMap<UUID, Object> IN_FLIGHT = new ConcurrentHashMap<>();
@@ -23,19 +24,29 @@ public final class OwnedItemPulls {
         OwnedTargets.nearby(source, item, range, target -> pullOwned(target, snapshot, halfway));
     }
 
-    public static void pullOwned(Item target, Location origin, boolean halfway) {
+    public static void pullOwned(Entity target, Location origin, boolean halfway) {
+        pullOwned(target, origin, halfway, 0.0);
+    }
+
+    public static void pullOwned(Entity target, Location origin, boolean halfway, double horizontalOffset) {
         if (!org.bukkit.Bukkit.isOwnedByCurrentRegion(target)) {
-            throw new IllegalStateException("Item attraction outside target owner");
+            throw new IllegalStateException("Attraction outside target owner");
         }
         if (!target.isValid() || !target.getWorld().equals(origin.getWorld())) return;
-        Location destination = destination(target.getLocation(), origin, halfway);
+        Location destination = destination(target.getLocation(), origin, halfway, horizontalOffset);
         submit(IN_FLIGHT, target.getUniqueId(), () -> target.teleportAsync(destination));
     }
 
     static Location destination(Location current, Location origin, boolean halfway) {
-        if (!halfway) return origin.clone();
-        return WorldUtils.getMid(current.getWorld(), current.getX(), current.getY(), current.getZ(),
-            origin.getX(), origin.getY(), origin.getZ());
+        return destination(current, origin, halfway, 0.0);
+    }
+
+    static Location destination(Location current, Location origin, boolean halfway, double horizontalOffset) {
+        Location destination = halfway
+            ? WorldUtils.getMid(current.getWorld(), current.getX(), current.getY(), current.getZ(),
+                origin.getX(), origin.getY(), origin.getZ())
+            : origin.clone();
+        return destination.add(horizontalOffset, 0, horizontalOffset);
     }
 
     static boolean submit(ConcurrentMap<UUID, Object> pending, UUID id,
@@ -48,7 +59,7 @@ public final class OwnedItemPulls {
                 if (failure != null) {
                     SlimeTinker plugin = SlimeTinker.getInstance();
                     if (plugin != null) plugin.getLogger().log(java.util.logging.Level.WARNING,
-                        "Item attraction teleport failed for " + id, failure);
+                        "Attraction teleport failed for " + id, failure);
                 }
             });
             return true;

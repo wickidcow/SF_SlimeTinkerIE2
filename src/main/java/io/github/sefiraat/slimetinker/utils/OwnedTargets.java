@@ -3,6 +3,7 @@ package io.github.sefiraat.slimetinker.utils;
 import io.github.sefiraat.slimetinker.SlimeTinker;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
+import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -54,17 +55,51 @@ public final class OwnedTargets {
         if (!Bukkit.isOwnedByCurrentRegion(source)) {
             throw new IllegalStateException("Nearby discovery outside source owner");
         }
+        discover(source, type, source.getBoundingBox().expand(range), range, effect);
+    }
+
+    /** Preserve the location-centered search of gravity traits, rather than expanding the player box. */
+    public static <T extends Entity> void forEachNearbyAt(Player source, Class<T> type, double range, Consumer<T> effect) {
+        if (!Bukkit.isOwnedByCurrentRegion(source)) {
+            throw new IllegalStateException("Nearby discovery outside source owner");
+        }
+        Location center = source.getLocation();
+        BoundingBox bounds = new BoundingBox(center.getX() - range, center.getY() - range, center.getZ() - range,
+            center.getX() + range, center.getY() + range, center.getZ() + range);
+        discover(source, type, bounds, null, effect);
+    }
+
+    private static <T extends Entity> void discover(Player source, Class<T> type, BoundingBox bounds,
+                                                     Double entityRange, Consumer<T> effect) {
         World world = source.getWorld();
-        BoundingBox bounds = source.getBoundingBox().expand(range);
         UUID sourceId = source.getUniqueId();
         ChunkWindow window = ChunkWindow.covering(bounds);
+        SlimeTinker plugin = SlimeTinker.getInstance();
         if (Bukkit.isOwnedByCurrentRegion(world, window.minX(), window.minZ(), window.maxX(), window.maxZ())) {
-            for (Entity entity : source.getNearbyEntities(range, range, range)) {
-                if (type.isInstance(entity)) nearby(source, type.cast(entity), range, effect);
+            if (entityRange != null) {
+                for (Entity entity : source.getNearbyEntities(entityRange, entityRange, entityRange)) {
+                    if (type.isInstance(entity)) nearby(source, type.cast(entity), entityRange, effect);
+                }
+            } else {
+                for (Entity entity : world.getNearbyEntities(bounds)) {
+                    if (!type.isInstance(entity)) continue;
+                    T target = type.cast(entity);
+                    Runnable apply = () -> {
+                        if (!plugin.isEnabled()) return;
+                        if (!Bukkit.isOwnedByCurrentRegion(target)) {
+                            throw new IllegalStateException("Gravity target outside owner");
+                        }
+                        if (!sourceId.equals(target.getUniqueId()) && target.isValid()
+                            && world.equals(target.getWorld()) && bounds.overlaps(target.getBoundingBox())) {
+                            effect.accept(target);
+                        }
+                    };
+                    if (Bukkit.isOwnedByCurrentRegion(target)) apply.run();
+                    else target.getScheduler().execute(plugin, apply, null, 1);
+                }
             }
             return;
         }
-        SlimeTinker plugin = SlimeTinker.getInstance();
         Set<UUID> seen = ConcurrentHashMap.newKeySet();
         for (int x = window.minX(); x <= window.maxX(); x++) {
             for (int z = window.minZ(); z <= window.maxZ(); z++) {

@@ -540,10 +540,14 @@ public final class PlayerDamagedEvents {
 
     public static void plateVoid(EventFriend friend) {
         if (friend.getCause() == EntityDamageEvent.DamageCause.VOID) {
-            friend.setCancelEvent(true);
             Player player = friend.getPlayer();
-            player.teleport(friend.getPlayer().getLocation().add(0, 200, 0));
-            player.setNoDamageTicks(100);
+            Location destination = player.getLocation().add(0, 200, 0);
+            if (OwnedItemPulls.teleportOwned(player, destination, success -> {
+                if (success) player.setNoDamageTicks(100);
+            })) {
+                friend.setCancelEvent(true);
+                player.setNoDamageTicks(100);
+            }
         }
     }
 

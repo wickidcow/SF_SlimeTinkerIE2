@@ -16,6 +16,8 @@ import io.github.sefiraat.slimetinker.utils.ItemUtils;
 import io.github.sefiraat.slimetinker.utils.Keys;
 import io.github.sefiraat.slimetinker.utils.OwnedTargets;
 import io.github.sefiraat.slimetinker.utils.OwnedParticles;
+import io.github.sefiraat.slimetinker.utils.OwnedItemPulls;
+import io.github.sefiraat.slimetinker.utils.OwnedBlocks;
 import io.github.sefiraat.slimetinker.utils.ThemeUtils;
 import io.github.thebusybiscuit.slimefun4.api.MinecraftVersion;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
@@ -92,10 +94,20 @@ public final class InteractionEvents {
                     return;
                 }
                 String sl = PersistentDataAPI.getString(im, keyLoc);
-                Location l = GeneralUtils.deserializeLocation(sl);
-                p.teleport(l);
-                p.sendMessage(ThemeUtils.SUCCESS + "Whoosh!");
-                ItemUtils.setCooldown(i, cooldownName, 300000);
+                Location l;
+                try {
+                    l = GeneralUtils.deserializeLocation(sl);
+                } catch (RuntimeException invalid) {
+                    p.sendMessage(ThemeUtils.WARNING + "Your recall location is invalid.");
+                    return;
+                }
+                if (OwnedItemPulls.teleportOwned(p, l, success -> p.sendMessage(success
+                    ? ThemeUtils.SUCCESS + "Whoosh!"
+                    : ThemeUtils.WARNING + "Couldn't teleport! Try again."))) {
+                    ItemUtils.setCooldown(i, cooldownName, 300000);
+                } else {
+                    p.sendMessage(ThemeUtils.WARNING + "Recall destination unavailable or teleport already pending.");
+                }
             }
 
         }
@@ -115,11 +127,12 @@ public final class InteractionEvents {
             int rndY = ThreadLocalRandom.current().nextInt(0, 5);
             int rndZ = ThreadLocalRandom.current().nextInt(-25, 26);
             Location location = p.getLocation().clone().add(rndX, rndY, rndZ);
-            if (p.getWorld().getBlockAt(location).getType() == Material.AIR
-                && Slimefun.getProtectionManager().hasPermission(p, location, Interaction.PLACE_BLOCK)
-            ) {
-                p.teleport(location);
-                p.getWorld().playEffect(friend.getPlayer().getLocation(), Effect.ENDEREYE_LAUNCH, 10);
+            if (OwnedBlocks.allowed(p, location, Interaction.PLACE_BLOCK)
+                && location.getBlock().getType() == Material.AIR
+                && OwnedItemPulls.teleportOwned(p, location, success -> {
+                    if (success) OwnedParticles.play(Effect.ENDEREYE_LAUNCH, p.getLocation(), 10);
+                    else p.sendMessage(ThemeUtils.WARNING + "Couldn't teleport! Try again.");
+                })) {
                 ItemUtils.setCooldown(i, "NOCLIP", 300000);
             } else {
                 p.sendMessage(ThemeUtils.WARNING + "Couldn't teleport! Try again.");

@@ -160,6 +160,12 @@ runtime_pins.update({
     "src/main/java/io/github/sefiraat/slimetinker/utils/EntityUtils.java": "2563ac89a25602a0b75079b394e4ea8fc46080e8",
     "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedParticles.java": "de4dc34473fdb388b425e5f7f7900936c4139ef3"
 })
+# Phase 2o: direct player abilities use owner-scheduled asynchronous teleportation.
+runtime_pins.update({
+    "src/main/java/io/github/sefiraat/slimetinker/events/InteractionEvents.java": "2e70e9887dfe84da81b7ad1da163793e5254b401",
+    "src/main/java/io/github/sefiraat/slimetinker/events/PlayerDamagedEvents.java": "36d1a873624e981bff5f8f61e3c88358520e6385",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedItemPulls.java": "9d1f55e5856b6fa735c4083d0c91e60531208ace"
+})
 for path, expected in runtime_pins.items():
     assert blob(Path(path).read_bytes()) == expected, ('Unreviewed runtime change', path)
 assert set(changed) == {PATH, HELPER, CASTS, TRAIL_HELPER} | set(runtime_pins), ('Unexpected production/resource changes', changed)
@@ -175,4 +181,4 @@ for node in before.findall('m:dependencies/m:dependency', ns):
         continue
     matching = [d for d in after.findall('m:dependencies/m:dependency', ns) if d.findtext('m:groupId', namespaces=ns) == group and d.findtext('m:artifactId', namespaces=ns) == artifact]
     assert len(matching) == 1 and ET.tostring(node) == ET.tostring(matching[0]), ('Changed dependency', group, artifact)
-print('Pinned historical item presentation and reviewed scheduler phases 1, 2a, 2b, 2c, 2d, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 2l, 2m and 2n; identities, resources, dependencies and credits retained.')
+print('Pinned historical item presentation and reviewed scheduler phases 1, 2a, 2b, 2c, 2d, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 2l, 2m, 2n and 2o; identities, resources, dependencies and credits retained.')

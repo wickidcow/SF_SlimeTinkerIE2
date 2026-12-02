@@ -92,6 +92,7 @@ def folia_log(restart):
         lines.append(f"TINKER_FOLIA_SMELTERY_PASS index={index} lava=250 buckets=1")
         lines.append(f"TINKER_FOLIA_MODIFIER_CONSERVATION_PASS region={index}")
         lines.append(f"TINKER_FOLIA_TEMPORARY_RECOVERY_PASS index={index} restart={flag}; restoration proof")
+        lines.append(f"TINKER_FOLIA_TEMPORARY_UNLOAD_PASS index={index} restart={flag} real unload/load events")
         for mode in gate.SWAP_MODES:
             lines.append(f"TINKER_FOLIA_ENTITY_SWAP_PASS {mode} region={index}")
     return "\n".join(lines) + "\n"
@@ -338,7 +339,8 @@ class EvidenceTests(unittest.TestCase):
     def test_every_folia_boot_requires_each_behavior_receipt(self):
         markers = ("TINKER_FOLIA_PLAYER_PASS", "TINKER_FOLIA_LAPIS_DROPS_PASS", "TINKER_FOLIA_MODIFIER_CONSERVATION_PASS",
                    "TINKER_FOLIA_SMELTERY_PASS", "TINKER_FOLIA_ENTITY_SWAP_PASS",
-                   "TINKER_FOLIA_METRICS_PASS", "TINKER_FOLIA_TEMPORARY_RECOVERY_PASS", "DOCTOR_MONITOR_VERIFIED")
+                   "TINKER_FOLIA_METRICS_PASS", "TINKER_FOLIA_TEMPORARY_RECOVERY_PASS",
+                   "TINKER_FOLIA_TEMPORARY_UNLOAD_PASS", "DOCTOR_MONITOR_VERIFIED")
         for boot in ("seed", "restart"):
             path = self.evidence / f"folia/{boot}.log"
             original = path.read_text()
@@ -371,6 +373,7 @@ class EvidenceTests(unittest.TestCase):
         original = path.read_text()
         for before, after in (("ENTITY_SWAP_PASS CANCEL_RETURN ", "ENTITY_SWAP_PASS ACCEPT "),
                               ("TEMPORARY_RECOVERY_PASS index=2", "TEMPORARY_RECOVERY_PASS index=1"),
+                              ("TEMPORARY_UNLOAD_PASS index=2", "TEMPORARY_UNLOAD_PASS index=1"),
                               ("all_inventory_native_bytes_preserved=true", "all_inventory_native_bytes_preserved=false")):
             write(path, original.replace(before, after))
             with self.subTest(before=before), self.assertRaises(gate.GateError):

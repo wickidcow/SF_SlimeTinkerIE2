@@ -303,6 +303,7 @@ def verify_folia(root, admission, raw_hash, core_hash):
             ("TINKER_FOLIA_LAPIS_DROPS_PASS", 2),
             ("TINKER_FOLIA_MODIFIER_CONSERVATION_PASS", 2), ("TINKER_FOLIA_SMELTERY_PASS", 2),
             ("TINKER_FOLIA_ENTITY_SWAP_PASS", 12), ("TINKER_FOLIA_TEMPORARY_RECOVERY_PASS", 2),
+            ("TINKER_FOLIA_TEMPORARY_UNLOAD_PASS", 2),
             ("DOCTOR_MONITOR_VERIFIED", 1),
         ):
             one_marker(output, marker, count)
@@ -316,6 +317,7 @@ def verify_folia(root, admission, raw_hash, core_hash):
                 f"{boot}: native Lapis death-drop receipts must cover both verified players")
         for index in (1, 2):
             one_marker(output, f"TINKER_FOLIA_TEMPORARY_RECOVERY_PASS index={index} restart={restart}")
+            one_marker(output, f"TINKER_FOLIA_TEMPORARY_UNLOAD_PASS index={index} restart={restart}")
             one_marker(output, f"TINKER_FOLIA_SMELTERY_PASS index={index} ")
         for mode in SWAP_MODES:
             one_marker(output, f"TINKER_FOLIA_ENTITY_SWAP_PASS {mode} ", 2)

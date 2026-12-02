@@ -108,6 +108,8 @@ jobs:
           test "$(git rev-parse HEAD)" = 'bce0917adbba4ee87e862f177fd6b4f0d39c4328'
           python3 scripts/verify_legacy.py .
           chmod +x gradlew
+          export SOURCE_COMMIT="$(git rev-parse HEAD)"
+          export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
           ./gradlew clean shadowJar --no-daemon
           mkdir -p ../native-core
           mapfile -t jars < <(find build/libs -maxdepth 1 -type f -name 'Slimefun-*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar')
@@ -115,6 +117,7 @@ jobs:
           python3 scripts/check_bytecode_target.py "${jars[0]}" --expected-java 21
           cp "${jars[0]}" ../native-core/Slimefun.jar
           git rev-parse HEAD > ../native-core/source-commit.txt
+          unzip -p ../native-core/Slimefun.jar git.properties | grep -Fx "git.source.commit=$SOURCE_COMMIT"
           cd ../native-core
           sha256sum Slimefun.jar > SHA256SUMS
       - uses: actions/upload-artifact@v7

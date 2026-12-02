@@ -10,6 +10,8 @@ import io.github.sefiraat.slimetinker.utils.ItemUtils;
 import io.github.sefiraat.slimetinker.utils.Keys;
 import io.github.sefiraat.slimetinker.utils.OwnedParticles;
 import io.github.sefiraat.slimetinker.utils.OwnedItemPulls;
+import io.github.sefiraat.slimetinker.utils.OwnedEntitySwaps;
+import io.github.sefiraat.slimetinker.utils.OwnedBlocks;
 import io.github.sefiraat.slimetinker.utils.ThemeUtils;
 import io.github.sefiraat.slimetinker.utils.WorldUtils;
 import io.github.thebusybiscuit.slimefun4.libraries.dough.data.persistent.PersistentDataAPI;
@@ -274,7 +276,10 @@ public final class PlayerDamagedEvents {
         int rnd = ThreadLocalRandom.current().nextInt(0, 30);
         if (rnd == 0) {
             Player p = friend.getPlayer();
-            p.getWorld().spawnEntity(p.getLocation().clone().add(1, 0, 1), EntityType.IRON_GOLEM);
+            Location destination = p.getLocation().clone().add(1, 0, 1);
+            if (OwnedBlocks.accessible(destination)) {
+                p.getWorld().spawnEntity(destination, EntityType.IRON_GOLEM);
+            }
         }
     }
 
@@ -357,8 +362,8 @@ public final class PlayerDamagedEvents {
             Player p = friend.getPlayer();
             Wolf w = (Wolf) p.getWorld().spawnEntity(p.getLocation(), EntityType.WOLF);
             w.setOwner(p);
-            if (friend.getDamagingEntity() != null) {
-                w.setTarget((LivingEntity) friend.getDamagingEntity());
+            if (friend.getDamagingEntity() instanceof LivingEntity target) {
+                w.setTarget(target);
             }
             RemoveWolf task = new RemoveWolf(w);
             task.schedule(500);
@@ -617,8 +622,8 @@ public final class PlayerDamagedEvents {
     }
 
     public static void plateOsmium(EventFriend friend) {
-        if (friend.getDamagingEntity() != null) {
-            EntityUtils.push((LivingEntity) friend.getDamagingEntity(), friend.getPlayer().getLocation(), 0.2);
+        if (friend.getDamagingEntity() instanceof LivingEntity target) {
+            EntityUtils.push(target, friend.getPlayer().getLocation(), 0.2);
         }
     }
 
@@ -667,11 +672,7 @@ public final class PlayerDamagedEvents {
         if (GeneralUtils.testChance(1, 5)) {
             Entity e = friend.getDamagingEntity();
             if (e != null) {
-                Player p = friend.getPlayer();
-                Location pl = p.getLocation();
-                Location el = e.getLocation();
-                p.teleport(el);
-                e.teleport(pl);
+                OwnedEntitySwaps.swapOwned(friend.getPlayer(), e);
             }
         }
     }

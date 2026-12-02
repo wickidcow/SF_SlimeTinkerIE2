@@ -4,6 +4,8 @@ import io.github.sefiraat.slimetinker.events.friend.EventFriend;
 import io.github.sefiraat.slimetinker.events.friend.TraitEventType;
 import io.github.sefiraat.slimetinker.modifiers.Modifications;
 import io.github.sefiraat.slimetinker.utils.EntityUtils;
+import io.github.sefiraat.slimetinker.utils.OwnedBlocks;
+import io.github.thebusybiscuit.slimefun4.libraries.dough.protection.Interaction;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Material;
@@ -12,6 +14,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.inventory.ItemStack;
@@ -29,7 +32,7 @@ import static io.github.sefiraat.slimetinker.events.friend.EventChannels.settleP
 public class EntityDamagedListener implements Listener {
 
     @SuppressWarnings("unused")
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onEntityDamaged(EntityDamageByEntityEvent event) {
         if (isInvalidEvent(event)) {
             return;
@@ -37,6 +40,7 @@ public class EntityDamagedListener implements Listener {
 
         Player player = (Player) event.getDamager();
         if (!Bukkit.isOwnedByCurrentRegion(player) || !Bukkit.isOwnedByCurrentRegion(event.getEntity())) return;
+        if (!OwnedBlocks.allowedEntity(player, event.getEntity(), Interaction.ATTACK_ENTITY, false)) return;
         ItemStack heldItem = player.getInventory().getItemInMainHand();
 
         EventFriend friend = new EventFriend(player, TraitEventType.ENTITY_DAMAGED);

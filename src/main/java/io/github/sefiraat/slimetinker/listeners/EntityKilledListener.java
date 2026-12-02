@@ -7,6 +7,7 @@ import io.github.sefiraat.slimetinker.modifiers.Modifications;
 import io.github.sefiraat.slimetinker.utils.EntityUtils;
 import io.github.sefiraat.slimetinker.utils.Experience;
 import io.github.sefiraat.slimetinker.utils.ItemUtils;
+import io.github.sefiraat.slimetinker.utils.OwnedParticles;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Location;
@@ -23,6 +24,7 @@ import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.inventory.ItemStack;
 
 import javax.annotation.Nonnull;
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.function.Predicate;
@@ -116,19 +118,30 @@ public class EntityKilledListener implements Listener {
 
         int lapisLevel = modLevels.get(Material.LAPIS_LAZULI.toString());
 
-        LivingEntity entity = event.getEntity();
-
-        for (ItemStack drop : event.getDrops()) {
-            int additionalAmount = (int) Math.floor(drop.getAmount() * (lapisLevel * 0.1));
-            if (additionalAmount > 0) {
-                ItemStack additionalDrop = new ItemStack(drop.getType());
-                additionalDrop.setAmount(additionalAmount);
-                Location location = entity.getLocation().clone().add(0.5, 0.5, 0.5);
-                entity.getWorld().dropItemNaturally(location, additionalDrop);
-                Particle.DustOptions dustOptions = new Particle.DustOptions(Color.BLUE, 2);
-                entity.getWorld().spawnParticle(Particle.DUST, location, 10, 0.2, 0.2, 0.2, 0.5, dustOptions);
+        int additionalStacks = appendLapisDrops(event.getDrops(), lapisLevel);
+        if (additionalStacks > 0) {
+            Location location = event.getEntity().getLocation().clone().add(0.5, 0.5, 0.5);
+            Particle.DustOptions dustOptions = new Particle.DustOptions(Color.BLUE, 2);
+            for (int i = 0; i < additionalStacks; i++) {
+                OwnedParticles.spawn(Particle.DUST, location, 10, 0.2, 0.2, 0.2, 0.5, dustOptions);
             }
         }
+    }
+
+    /** Native death processing owns placement; preserve each original and its complete item metadata. */
+    static int appendLapisDrops(List<ItemStack> drops, int lapisLevel) {
+        List<ItemStack> additional = new ArrayList<>();
+        for (ItemStack drop : drops) {
+            int additionalAmount = (int) Math.floor(drop.getAmount() * (lapisLevel * 0.1));
+            if (additionalAmount > 0) {
+                ItemStack additionalDrop = drop.clone();
+                additionalDrop.setAmount(additionalAmount);
+                additional.add(additionalDrop);
+            }
+        }
+        // Appending after iteration prevents bonus stacks from receiving another bonus.
+        drops.addAll(additional);
+        return additional.size();
     }
 
     private boolean isInvalidEvent(@Nonnull EntityDeathEvent event) {

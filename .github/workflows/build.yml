@@ -38,8 +38,10 @@ jobs:
         run: |
           python3 -m unittest discover -s scripts -p 'test_legacy_publish_guard.py' -v
           python3 scripts/check_legacy_publish_guard.py .github/workflows/build.yml
-      - name: Verify narrow 2.0.7 source-preservation boundary
+      - name: Verify preserved item identities and reviewed Folia changes
         run: python3 scripts/verify_presentation_scope.py
+      - name: Verify exact-source immutable release admission
+        run: python3 -m unittest discover -s scripts -p 'test_release_gate.py' -v
       - name: Verify pinned API download retry contract
         run: python3 -m unittest discover -s scripts -p 'test_release_api_download.py' -v
       - name: Install verified compile-only release APIs
@@ -91,7 +93,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: wickidcow/Slimefun-Legacy
-          ref: 36754f980f53eac0f4c7ed125ca9b3afc0b69706
+          ref: bce0917adbba4ee87e862f177fd6b4f0d39c4328
           path: legacy-core
           persist-credentials: false
       - uses: actions/setup-java@v5
@@ -103,7 +105,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = '36754f980f53eac0f4c7ed125ca9b3afc0b69706'
+          test "$(git rev-parse HEAD)" = 'bce0917adbba4ee87e862f177fd6b4f0d39c4328'
           python3 scripts/verify_legacy.py .
           chmod +x gradlew
           ./gradlew clean shadowJar --no-daemon
@@ -140,7 +142,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: wickidcow/Slimefun-Legacy
-          ref: 36754f980f53eac0f4c7ed125ca9b3afc0b69706
+          ref: bce0917adbba4ee87e862f177fd6b4f0d39c4328
           path: legacy-core
           persist-credentials: false
       - uses: actions/setup-java@v5
@@ -164,8 +166,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git -C legacy-core rev-parse HEAD)" = '36754f980f53eac0f4c7ed125ca9b3afc0b69706'
-          test "$(cat native-core/source-commit.txt)" = '36754f980f53eac0f4c7ed125ca9b3afc0b69706'
+          test "$(git -C legacy-core rev-parse HEAD)" = 'bce0917adbba4ee87e862f177fd6b4f0d39c4328'
+          test "$(cat native-core/source-commit.txt)" = 'bce0917adbba4ee87e862f177fd6b4f0d39c4328'
           test "$(cat build-evidence/source-commit.txt)" = "$GITHUB_SHA"
           (cd native-core && sha256sum --check SHA256SUMS)
           test -s "native-addon/$OUTPUT_NAME"
@@ -173,7 +175,7 @@ jobs:
           [[ "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
           test "$(sha256sum "native-addon/$OUTPUT_NAME" | awk '{print $1}')" = "$EXPECTED"
           mkdir -p native-evidence
-          printf 'addon_source=%s\ncore_source=%s\nminecraft=%s\n' "$GITHUB_SHA" '36754f980f53eac0f4c7ed125ca9b3afc0b69706' "$PAPER_MINECRAFT_VERSION" > native-evidence/source.txt
+          printf 'addon_source=%s\ncore_source=%s\nminecraft=%s\n' "$GITHUB_SHA" 'bce0917adbba4ee87e862f177fd6b4f0d39c4328' "$PAPER_MINECRAFT_VERSION" > native-evidence/source.txt
           sha256sum native-core/Slimefun.jar "native-addon/$OUTPUT_NAME" > native-evidence/SHA256SUMS
       - uses: actions/checkout@v6
         with:
@@ -219,7 +221,7 @@ jobs:
           if-no-files-found: warn
 
   native-folia-probe:
-    name: Experimental Folia 26.3 multi-region item and redstone probe
+    name: Native Folia 26.3 multi-region gameplay and restart
     needs: [build, native-core]
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -249,18 +251,26 @@ jobs:
       - name: Verify exact candidate and pinned core
         run: |
           set -euo pipefail
-          test "$(cat native-core/source-commit.txt)" = '36754f980f53eac0f4c7ed125ca9b3afc0b69706'
+          test "$(cat native-core/source-commit.txt)" = 'bce0917adbba4ee87e862f177fd6b4f0d39c4328'
           test "$(cat build-evidence/source-commit.txt)" = "$GITHUB_SHA"
           (cd native-core && sha256sum --check SHA256SUMS)
           test "$(sha256sum "native-addon/$OUTPUT_NAME" | awk '{print $1}')" = "$(awk '{print $1}' build-evidence/SHA256SUMS)"
-      - name: Exercise isolated descriptor-enabled candidate on native Folia
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tests/native-folia/client/package-lock.json
+      - name: Install pinned local-only native test clients
+        working-directory: tests/native-folia/client
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Exercise unchanged distributable on native Folia with two real players
         run: |
           python3 tests/native-folia/run_probe.py native-core/Slimefun.jar "native-addon/$OUTPUT_NAME" folia-evidence
       - name: Retain logs and provenance even on failure
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: experimental-folia-gameplay-evidence
+          name: slimetinker-native-folia-26.3
           path: |
             folia-evidence/*.log
             folia-evidence/provenance.json

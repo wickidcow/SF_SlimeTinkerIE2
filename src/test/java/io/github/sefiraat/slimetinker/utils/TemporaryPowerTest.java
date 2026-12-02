@@ -21,4 +21,12 @@ class TemporaryPowerTest {
         assertTrue(state.release());
         assertTrue(state.matches("lit"));
     }
+
+    @Test
+    void lastReleaseCannotBeResurrectedByALateOverlapOrDuplicateRelease() {
+        var state = new TemporaryPower.State<>("power=7", "power=15");
+        assertTrue(state.release());
+        assertFalse(state.retain());
+        assertFalse(state.release());
+    }
 }

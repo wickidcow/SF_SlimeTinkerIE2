@@ -11,6 +11,7 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
@@ -27,9 +28,12 @@ import static io.github.sefiraat.slimetinker.events.friend.EventChannels.settleP
 public class PlayerDamagedListener implements Listener {
 
     @SuppressWarnings("unused")
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onPlayerDamaged(EntityDamageEvent event) {
-        if (!(event.getEntity() instanceof Player)) {
+        // EntityDamageByEntityEvent shares the parent's handler list. The
+        // specialized callback below owns those hits, including defensive traits.
+        if (event.isCancelled() || event instanceof EntityDamageByEntityEvent
+            || !(event.getEntity() instanceof Player)) {
             return;
         }
 
@@ -57,9 +61,9 @@ public class PlayerDamagedListener implements Listener {
     }
 
     @SuppressWarnings("unused")
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onPlayerDamagedByEntity(EntityDamageByEntityEvent event) {
-        if (!(event.getEntity() instanceof Player)) {
+        if (event.isCancelled() || !(event.getEntity() instanceof Player)) {
             return;
         }
 

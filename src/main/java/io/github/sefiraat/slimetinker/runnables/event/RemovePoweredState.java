@@ -1,9 +1,11 @@
 package io.github.sefiraat.slimetinker.runnables.event;
 
 import io.github.sefiraat.slimetinker.SlimeTinker;
+import io.github.sefiraat.slimetinker.utils.OwnedBlocks;
 import io.github.sefiraat.slimetinker.utils.TemporaryPower;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
@@ -28,7 +30,8 @@ public final class RemovePoweredState {
     private final BoundingBox search;
     private final AtomicBoolean pending = new AtomicBoolean();
     private final AtomicBoolean retired = new AtomicBoolean();
-    private boolean finished; // origin region only
+    private volatile boolean finished;
+    private volatile ScheduledTask timer;
 
     private RemovePoweredState(Block block, Player player) {
         this.origin = block.getLocation();
@@ -42,6 +45,8 @@ public final class RemovePoweredState {
         if (!Bukkit.isOwnedByCurrentRegion(player) || !Bukkit.isOwnedByCurrentRegion(origin.getLocation())) {
             throw new IllegalStateException("Redstone pulse outside owner");
         }
+        SlimeTinker plugin = SlimeTinker.getInstance();
+        if (plugin == null || !plugin.isEnabled()) return;
         RemovePoweredState state = new RemovePoweredState(origin, player);
         if (ACTIVE.putIfAbsent(state.pulse, state) != null) return;
         try {
@@ -53,7 +58,7 @@ public final class RemovePoweredState {
                 ACTIVE.remove(state.pulse, state);
                 return;
             }
-            Bukkit.getRegionScheduler().runAtFixedRate(SlimeTinker.getInstance(), state.origin, state::check, 100, 100);
+            state.timer = Bukkit.getRegionScheduler().runAtFixedRate(plugin, state.origin, state::check, 100, 100);
         } catch (RuntimeException | Error failure) {
             ACTIVE.remove(state.pulse, state);
             for (TemporaryPower.Lease lease : state.leases) TemporaryPower.release(lease);
@@ -62,23 +67,31 @@ public final class RemovePoweredState {
     }
 
     private void check(ScheduledTask timer) {
-        if (!Bukkit.isOwnedByCurrentRegion(origin)) {
-            throw new IllegalStateException("Redstone cleanup outside origin owner");
-        }
-        if (finished) {
+        SlimeTinker plugin = SlimeTinker.getInstance();
+        if (finished || ACTIVE.get(pulse) != this || plugin == null || !plugin.isEnabled()) {
             timer.cancel();
             return;
         }
-        if (retired.get()) {
-            finish(timer);
+        if (!Bukkit.isOwnedByCurrentRegion(origin)) {
+            throw new IllegalStateException("Redstone cleanup outside origin owner");
+        }
+        if (retired.get() || leases.stream().noneMatch(TemporaryPower::active)) {
+            finish();
             return;
         }
+        for (TemporaryPower.Lease lease : leases) {
+            if (!TemporaryPower.active(lease)) continue;
+            Location point = lease.location();
+            if (OwnedBlocks.accessible(point)) TemporaryPower.renew(lease);
+            else Bukkit.getRegionScheduler().execute(plugin, point, () -> {
+                if (!finished && plugin.isEnabled()) TemporaryPower.renew(lease);
+            });
+        }
         if (Bukkit.isOwnedByCurrentRegion(player)) {
-            if (!playerNearby()) finish(timer);
+            if (!playerNearby()) finish();
             return;
         }
         if (!pending.compareAndSet(false, true)) return;
-        SlimeTinker plugin = SlimeTinker.getInstance();
         Runnable retire = () -> {
             // Retirement can run in critical entity scheduler code: no world access here.
             retired.set(true);
@@ -86,8 +99,8 @@ public final class RemovePoweredState {
         };
         boolean accepted = player.getScheduler().execute(plugin, () -> {
             try {
-                if (plugin.isEnabled() && !playerNearby()) {
-                    Bukkit.getRegionScheduler().execute(plugin, origin, () -> finish(timer));
+                if (!finished && plugin.isEnabled() && !playerNearby()) {
+                    Bukkit.getRegionScheduler().execute(plugin, origin, this::finish);
                 }
             } finally {
                 pending.set(false);
@@ -108,22 +121,31 @@ public final class RemovePoweredState {
         return sameWorld && searchBounds.overlaps(playerBounds);
     }
 
-    private void finish(ScheduledTask timer) {
-        if (!Bukkit.isOwnedByCurrentRegion(origin)) {
-            throw new IllegalStateException("Redstone restoration outside origin owner");
-        }
+    private synchronized void finish() {
         if (finished) return;
         finished = true;
-        timer.cancel();
+        ScheduledTask current = timer;
+        if (current != null) current.cancel();
         ACTIVE.remove(pulse, this);
-        SlimeTinker plugin = SlimeTinker.getInstance();
-        for (TemporaryPower.Lease lease : leases) {
-            Location point = lease.location();
-            Runnable action = () -> {
-                if (plugin.isEnabled()) TemporaryPower.release(lease);
-            };
-            if (Bukkit.isOwnedByCurrentRegion(point)) action.run();
-            else Bukkit.getRegionScheduler().execute(plugin, point, action);
+        for (TemporaryPower.Lease lease : leases) TemporaryPower.release(lease);
+    }
+
+    /** The durable journal supplies recovery after shutdown; no global-thread block mutations occur. */
+    public static void shutdown() {
+        for (RemovePoweredState state : ACTIVE.values()) {
+            state.finished = true;
+            ScheduledTask timer = state.timer;
+            if (timer != null) timer.cancel();
+        }
+        ACTIVE.clear();
+    }
+
+    /** Release pulses rooted in a departing chunk before its final owner-local save. */
+    public static void unloadChunk(Chunk chunk) {
+        for (RemovePoweredState state : ACTIVE.values()) {
+            Location point = state.origin;
+            if (point.getWorld().getUID().equals(chunk.getWorld().getUID())
+                && (point.getBlockX() >> 4) == chunk.getX() && (point.getBlockZ() >> 4) == chunk.getZ()) state.finish();
         }
     }
 }

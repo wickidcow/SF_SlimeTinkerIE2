@@ -1,9 +1,13 @@
 /bin/
 /.settings/
 /target/
+/.build-apis/
+/tests/native-folia/client/node_modules
 /.idea/
 *.iml
 .project
 .classpath
 dependency-reduced-pom.xml
 .DS_Store
+
+__pycache__/

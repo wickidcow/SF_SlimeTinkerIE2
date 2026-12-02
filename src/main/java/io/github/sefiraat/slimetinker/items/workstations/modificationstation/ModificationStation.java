@@ -69,7 +69,10 @@ public class ModificationStation extends MenuBlock {
             return;
         }
 
-        ItemMeta im = item.getItemMeta();
+        // Stage all changes on a separate stack. A full output slot must leave
+        // the input's modifier progress and available slots untouched.
+        ItemStack newTool = item.clone();
+        ItemMeta im = newTool.getItemMeta();
         assert im != null;
         PersistentDataContainer c = im.getPersistentDataContainer();
 
@@ -108,14 +111,7 @@ public class ModificationStation extends MenuBlock {
         modMap.put(StackUtils.getIdOrType(modItem), currentAmount);
         Modifications.setModificationMapTool(c, modMap);
 
-        item.setItemMeta(im);
-        ItemStack newTool = item.clone();
-
-        if (!blockMenu.fits(newTool, OUTPUT_SLOT)) {
-            player.sendMessage(ThemeUtils.WARNING + "Clear the output slot first");
-            return;
-        }
-
+        newTool.setItemMeta(im);
         ItemUtils.rebuildTinkerLore(newTool);
         if (!OwnedMenus.insertOutput(blockMenu, newTool, OUTPUT_SLOT)) {
             player.sendMessage(ThemeUtils.WARNING + "Clear the output slot first");
@@ -132,7 +128,9 @@ public class ModificationStation extends MenuBlock {
             return;
         }
 
-        ItemMeta im = item.getItemMeta();
+        // Keep the live armour unchanged until the finished output is accepted.
+        ItemStack newArmour = item.clone();
+        ItemMeta im = newArmour.getItemMeta();
         assert im != null;
         PersistentDataContainer c = im.getPersistentDataContainer();
 
@@ -171,14 +169,7 @@ public class ModificationStation extends MenuBlock {
         modMap.put(StackUtils.getIdOrType(modItem), currentAmount);
         Modifications.setModificationMapArmour(c, modMap);
 
-        item.setItemMeta(im);
-        ItemStack newArmour = item.clone();
-
-        if (!blockMenu.fits(newArmour, OUTPUT_SLOT)) {
-            player.sendMessage(ThemeUtils.WARNING + "Clear the output slot first");
-            return;
-        }
-
+        newArmour.setItemMeta(im);
         ItemUtils.rebuildTinkerLore(newArmour);
         if (!OwnedMenus.insertOutput(blockMenu, newArmour, OUTPUT_SLOT)) {
             player.sendMessage(ThemeUtils.WARNING + "Clear the output slot first");

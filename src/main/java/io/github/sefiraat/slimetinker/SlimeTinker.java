@@ -20,6 +20,8 @@ import io.github.sefiraat.slimetinker.managers.DispatchManager;
 import io.github.sefiraat.slimetinker.managers.MemoryManager;
 import io.github.sefiraat.slimetinker.managers.TraitManager;
 import io.github.sefiraat.slimetinker.runnables.RunnableManager;
+import io.github.sefiraat.slimetinker.utils.OwnedItemPulls;
+import io.github.sefiraat.slimetinker.utils.TemporaryRecovery;
 import io.github.thebusybiscuit.slimefun4.api.SlimefunAddon;
 
 import org.bstats.bukkit.Metrics;
@@ -41,23 +43,26 @@ public class SlimeTinker extends JavaPlugin implements SlimefunAddon {
     private Workbench workbench;
     private TraitManager traitManager;
     private MemoryManager memoryManager;
+    private Metrics metrics;
 
     public SlimeTinker() {
-        this.username = "SlimefunGuguProject";
-        this.repo = "SlimeTinker";
+        this.username = "wickidcow";
+        this.repo = "SF_SlimeTinkerIE2";
     }
 
     @Override
     public void onEnable() {
-        new Metrics(this, 11748);
+        metrics = new Metrics(this, 11748);
 
         instance = this;
+        TemporaryRecovery.start(this);
 
         getLogger().info("########################################");
         getLogger().info("             SlimeTinker2              ");
         getLogger().info(" Original by Sefiraat - IE2/Gugu fork ");
         getLogger().info("########################################");
-        getLogger().info("✦ 🛠 Loading SlimeTinker IE2... ✦ | Maintained by wickidcow");
+        getLogger().info("✦ 🛠 Loading SlimeTinker IE2... ✦ | Maintained by wickidcow | Report issues: "
+            + getBugTrackerURL());
 
         ItemGroups.set(this);
         Materials.set(this);
@@ -79,6 +84,11 @@ public class SlimeTinker extends JavaPlugin implements SlimefunAddon {
 
     @Override
     public void onDisable() {
+        OwnedItemPulls.shutdown();
+        TemporaryRecovery.stop();
+        if (metrics != null) {
+            metrics.shutdown();
+        }
         if (runnableManager != null) {
             runnableManager.stop();
         }

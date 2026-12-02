@@ -37,7 +37,8 @@ SOURCE = re.compile(r"[0-9a-f]{40}")
 RUNTIME_FAILURE = re.compile(
     r"TINKER_FOLIA_PROBE_FAIL|DOCTOR_MONITOR_FAILED|Thread failed main thread check|"
     r"Error occurred while (?:enabling|disabling) SlimeTinker|"
-    r"Could not pass event .* to SlimeTinker|Task #\d+ for SlimeTinker.*generated an exception"
+    r"Could not pass event .* to SlimeTinker|"
+    r"(?:Task #\d+|(?:Async|Entity|Global|Location) task) for SlimeTinker\b[^\r\n]*generated an exception"
 )
 
 
@@ -310,6 +311,9 @@ def verify_folia(root, admission, raw_hash, core_hash):
         if player_ids is not None:
             require(set(ids) == player_ids, "Different players after restart cannot prove saved inventory continuity")
         player_ids = set(ids)
+        lapis_ids = re.findall(r"TINKER_FOLIA_LAPIS_DROPS_PASS ([0-9a-f-]{36}) ", output)
+        require(len(lapis_ids) == 2 and set(lapis_ids) == player_ids,
+                f"{boot}: native Lapis death-drop receipts must cover both verified players")
         for index in (1, 2):
             one_marker(output, f"TINKER_FOLIA_TEMPORARY_RECOVERY_PASS index={index} restart={restart}")
             one_marker(output, f"TINKER_FOLIA_SMELTERY_PASS index={index} ")

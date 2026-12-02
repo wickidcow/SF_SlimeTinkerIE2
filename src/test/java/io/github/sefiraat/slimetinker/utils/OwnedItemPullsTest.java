@@ -25,6 +25,18 @@ class OwnedItemPullsTest {
     }
 
     @Test
+    void gravityRetainsHistoricalHalfBlockOffset() {
+        Location current = new Location(null, 2, 64, 8);
+        Location source = new Location(null, 8, 70, 2);
+        Location midpoint = OwnedItemPulls.destination(current, source, true, 0.5);
+        assertEquals(5.5, midpoint.getX());
+        assertEquals(67.0, midpoint.getY());
+        assertEquals(5.5, midpoint.getZ());
+        assertEquals(2.0, current.getX());
+        assertEquals(8.0, source.getX());
+    }
+
+    @Test
     void pendingTeleportIsNotDuplicatedAndFalseCompletionReleasesSlot() {
         var pending = new ConcurrentHashMap<UUID, Object>();
         UUID id = UUID.randomUUID();

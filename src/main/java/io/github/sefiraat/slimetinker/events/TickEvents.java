@@ -49,7 +49,6 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -344,13 +343,10 @@ public final class TickEvents {
 
     public static void rodStarDust(EventFriend friend) {
         increaseEffect(PotionEffectType.GLOWING, friend.getPotionEffects());
-        for (Entity e : friend.getPlayer().getNearbyEntities(10, 10, 10)) {
-            if (e instanceof Villager) {
-                Location eLoc = e.getLocation();
-                Location pLoc = friend.getPlayer().getLocation();
-                e.teleport(WorldUtils.getMid(eLoc.getWorld(), eLoc.getX(), eLoc.getY(), eLoc.getZ(), pLoc.getX(), pLoc.getY(), pLoc.getZ()));
-            }
-        }
+        Player player = friend.getPlayer();
+        Location origin = player.getLocation();
+        OwnedTargets.forEachNearby(player, Villager.class, 10,
+            target -> OwnedItemPulls.pullOwned(target, origin, true));
     }
 
     public static void rodRefinedIron(EventFriend friend) {
@@ -693,14 +689,9 @@ public final class TickEvents {
         friend.setGravity(friend.getGravity() + 1);
         Player p = friend.getPlayer();
         if (GeneralUtils.testChance(friend.getGravity(), 4)) {
-            Collection<Entity> entityList = p.getWorld().getNearbyEntities(p.getLocation(), 4, 4, 4);
-            for (Entity e : entityList) {
-                if (e.getUniqueId() != p.getUniqueId()) {
-                    Location el = e.getLocation();
-                    Location pl = p.getLocation();
-                    e.teleport(WorldUtils.getMid(e.getWorld(), el.getX() + 0.5, el.getY(), el.getZ(), pl.getX() + 0.5, pl.getY(), pl.getZ()));
-                }
-            }
+            Location origin = p.getLocation();
+            OwnedTargets.forEachNearbyAt(p, Entity.class, 4,
+                target -> OwnedItemPulls.pullOwned(target, origin, true, 0.5));
         }
     }
 

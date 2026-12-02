@@ -20,11 +20,16 @@ public final class OwnedItemPulls {
 
     public static void pull(Player source, Item item, double range, Location origin, boolean halfway) {
         Location snapshot = origin.clone();
-        OwnedTargets.nearby(source, item, range, target -> {
-            if (!target.isValid() || !target.getWorld().equals(snapshot.getWorld())) return;
-            Location destination = destination(target.getLocation(), snapshot, halfway);
-            submit(IN_FLIGHT, target.getUniqueId(), () -> target.teleportAsync(destination));
-        });
+        OwnedTargets.nearby(source, item, range, target -> pullOwned(target, snapshot, halfway));
+    }
+
+    public static void pullOwned(Item target, Location origin, boolean halfway) {
+        if (!org.bukkit.Bukkit.isOwnedByCurrentRegion(target)) {
+            throw new IllegalStateException("Item attraction outside target owner");
+        }
+        if (!target.isValid() || !target.getWorld().equals(origin.getWorld())) return;
+        Location destination = destination(target.getLocation(), origin, halfway);
+        submit(IN_FLIGHT, target.getUniqueId(), () -> target.teleportAsync(destination));
     }
 
     static Location destination(Location current, Location origin, boolean halfway) {

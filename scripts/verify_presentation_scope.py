@@ -118,6 +118,12 @@ runtime_pins.update({
     "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedTargets.java": "2d811ae23e00a7d3e4c5fc51a2cce735f46c46ee",
     "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedItemPulls.java": "f97e519382f66fb2eeb84979497c37d7006b8c02"
 })
+# Phase 2i: Magic trait uses region-owned effects and destination checks.
+runtime_pins.update({
+    "src/main/java/io/github/sefiraat/slimetinker/events/TickEvents.java": "551265c96d1933d5422a5af704edcd5927df4430",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedItemPulls.java": "19825fb4891f41153f053742a9c956115a109028",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedParticles.java": "261e9741e123473e9e18dfcbf2665feab7aa6a96"
+})
 for path, expected in runtime_pins.items():
     assert blob(Path(path).read_bytes()) == expected, ('Unreviewed runtime change', path)
 assert set(changed) == {PATH, HELPER, CASTS, TRAIL_HELPER} | set(runtime_pins), ('Unexpected production/resource changes', changed)
@@ -133,4 +139,4 @@ for node in before.findall('m:dependencies/m:dependency', ns):
         continue
     matching = [d for d in after.findall('m:dependencies/m:dependency', ns) if d.findtext('m:groupId', namespaces=ns) == group and d.findtext('m:artifactId', namespaces=ns) == artifact]
     assert len(matching) == 1 and ET.tostring(node) == ET.tostring(matching[0]), ('Changed dependency', group, artifact)
-print('Pinned historical item presentation and reviewed scheduler phases 1, 2a, 2b, 2c, 2d, 2e, 2f, 2g and 2h; identities, resources, dependencies and credits retained.')
+print('Pinned historical item presentation and reviewed scheduler phases 1, 2a, 2b, 2c, 2d, 2e, 2f, 2g, 2h and 2i; identities, resources, dependencies and credits retained.')

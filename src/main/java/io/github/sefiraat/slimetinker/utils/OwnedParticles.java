@@ -2,6 +2,7 @@ package io.github.sefiraat.slimetinker.utils;
 
 import io.github.sefiraat.slimetinker.SlimeTinker;
 import org.bukkit.Bukkit;
+import org.bukkit.Effect;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 
@@ -20,6 +21,10 @@ public final class OwnedParticles {
 
     public static <T> void spawn(Particle particle, Location location, int count, T data) {
         execute(location, point -> point.getWorld().spawnParticle(particle, point, count, data));
+    }
+
+    public static <T> void play(Effect effect, Location location, T data) {
+        execute(location, point -> point.getWorld().playEffect(point, effect, data));
     }
 
     private static void execute(Location location, Consumer<Location> effect) {

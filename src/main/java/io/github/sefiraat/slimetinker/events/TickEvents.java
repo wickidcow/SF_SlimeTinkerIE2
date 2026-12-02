@@ -19,7 +19,6 @@ import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 import io.github.thebusybiscuit.slimefun4.libraries.dough.data.persistent.PersistentDataAPI;
 import io.github.thebusybiscuit.slimefun4.libraries.dough.protection.Interaction;
 import org.bukkit.Color;
-import org.bukkit.Effect;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -294,38 +293,26 @@ public final class TickEvents {
     }
 
     public static void headMagic(EventFriend friend) {
-        for (Entity entity : friend.getPlayer().getNearbyEntities(5, 5, 5)) {
+        Player player = friend.getPlayer();
+        Location origin = player.getLocation();
+        OwnedTargets.forEachNearby(player, LivingEntity.class, 5, target -> {
+            if (target instanceof ArmorStand) return;
             int rnd = ThreadLocalRandom.current().nextInt(1, 10);
-            if (entity instanceof LivingEntity && !(entity instanceof ArmorStand)) {
-                LivingEntity l = (LivingEntity) entity;
-                switch (rnd) {
-                    case 1:
-                        EntityUtils.push(l, friend.getPlayer().getLocation(), 3);
-                        break;
-                    case 2:
-                        l.addPotionEffect(new PotionEffect(PotionEffectType.POISON, 100, 0, true, true, false));
-                        break;
-                    case 3:
-                        int rndX = ThreadLocalRandom.current().nextInt(-25, 26);
-                        int rndY = ThreadLocalRandom.current().nextInt(0, 5);
-                        int rndZ = ThreadLocalRandom.current().nextInt(-25, 26);
-                        Location location = l.getLocation().clone().add(rndX, rndY, rndZ);
-                        if (entity.getWorld().getBlockAt(location).getType() == Material.AIR) {
-                            entity.teleport(location);
-                            entity.getWorld().playEffect(friend.getPlayer().getLocation(), Effect.ENDEREYE_LAUNCH, 10);
-                        }
-                        break;
-                    case 4:
-                        l.setFireTicks(40);
-                        break;
-                    case 5:
-                        l.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 60, 4, true, true, false));
-                        break;
-                    default:
-                        break;
+            switch (rnd) {
+                case 1 -> EntityUtils.push(target, origin, 3);
+                case 2 -> target.addPotionEffect(new PotionEffect(PotionEffectType.POISON, 100, 0, true, true, false));
+                case 3 -> {
+                    int rndX = ThreadLocalRandom.current().nextInt(-25, 26);
+                    int rndY = ThreadLocalRandom.current().nextInt(0, 5);
+                    int rndZ = ThreadLocalRandom.current().nextInt(-25, 26);
+                    Location destination = target.getLocation().add(rndX, rndY, rndZ);
+                    OwnedItemPulls.teleportToAirOwned(target, destination, origin);
                 }
+                case 4 -> target.setFireTicks(40);
+                case 5 -> target.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 60, 4, true, true, false));
+                default -> { }
             }
-        }
+        });
     }
 
     public static void rodSegganesson(EventFriend friend) {

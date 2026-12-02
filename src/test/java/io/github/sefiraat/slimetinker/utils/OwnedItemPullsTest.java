@@ -25,6 +25,13 @@ class OwnedItemPullsTest {
     }
 
     @Test
+    void delayedMagicTeleportRejectsDistantTarget() {
+        Location initial = new Location(null, 2, 64, 8);
+        assertTrue(OwnedItemPulls.stillNear(initial, new Location(null, 5, 68, 8)));
+        assertFalse(OwnedItemPulls.stillNear(initial, new Location(null, 8, 64, 8)));
+    }
+
+    @Test
     void gravityRetainsHistoricalHalfBlockOffset() {
         Location current = new Location(null, 2, 64, 8);
         Location source = new Location(null, 8, 70, 2);

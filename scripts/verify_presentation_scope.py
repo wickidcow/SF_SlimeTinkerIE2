@@ -178,6 +178,18 @@ runtime_pins.update({
 runtime_pins.update({
     "src/main/java/io/github/sefiraat/slimetinker/listeners/EntityKilledListener.java": "a697ba9d9352de9a35fba9cb4620634b8ed69e9d"
 })
+# Workstation isolation and output conservation.
+runtime_pins.update({
+    "src/main/java/io/github/sefiraat/slimetinker/items/workstations/armourtable/ArmourTable.java": "495cb0a84fdcdb47a761383a11bdce6e053a0fb3",
+    "src/main/java/io/github/sefiraat/slimetinker/items/workstations/tooltable/ToolTable.java": "3f398da40063351f6463cbc95ccc1ab6899a66a7",
+    "src/main/java/io/github/sefiraat/slimetinker/items/workstations/repairbench/RepairBench.java": "2c5fe7e6cd5e614c7b82191af8964c40fc38aa2f",
+    "src/main/java/io/github/sefiraat/slimetinker/items/workstations/swappingstation/SwappingStation.java": "76f3c4c19c5fdb1dbecd7af5b041dd7ddba4c8fb",
+    "src/main/java/io/github/sefiraat/slimetinker/items/workstations/modificationstation/ModificationStation.java": "3a0ddafe11b8a340bb3e8c4aff9bd6a3a24becae",
+    "src/main/java/io/github/sefiraat/slimetinker/items/workstations/workbench/Workbench.java": "5b04da16532c93e94dd3064090f7c177f52a7560",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedMenus.java": "b1d1c0f6a998a641e7f3ac4d1ba1fad8212eff7a",
+    "src/main/java/io/github/sefiraat/slimetinker/items/workstations/smeltery/TinkersSmeltery.java": "f3c33af6c59cf2a28fdef240c16b1d73eedd39d2",
+    "src/main/java/io/github/sefiraat/slimetinker/items/workstations/smeltery/TinkersSmelteryCache.java": "d65039a2a56378b72d631acd9a6c48a875e4c35b"
+})
 for path, expected in runtime_pins.items():
     assert blob(Path(path).read_bytes()) == expected, ('Unreviewed runtime change', path)
 assert set(changed) == {PATH, HELPER, CASTS, TRAIL_HELPER} | set(runtime_pins), ('Unexpected production/resource changes', changed)

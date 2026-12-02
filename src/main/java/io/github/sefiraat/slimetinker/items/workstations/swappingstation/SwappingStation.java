@@ -2,6 +2,7 @@ package io.github.sefiraat.slimetinker.items.workstations.swappingstation;
 
 import com.google.common.base.Preconditions;
 import io.github.mooy1.infinitylib.machines.MenuBlock;
+import io.github.sefiraat.slimetinker.utils.OwnedMenus;
 import io.github.sefiraat.slimetinker.utils.GUIItems;
 import io.github.sefiraat.slimetinker.utils.Ids;
 import io.github.sefiraat.slimetinker.utils.ItemUtils;
@@ -115,7 +116,10 @@ public class SwappingStation extends MenuBlock {
         ItemUtils.rebuildTinkerLore(newTool);
         ItemUtils.rebuildTinkerName(newTool);
 
-        blockMenu.pushItem(newTool, OUTPUT_SLOT);
+        if (!OwnedMenus.insertOutput(blockMenu, newTool, OUTPUT_SLOT)) {
+            player.sendMessage(ThemeUtils.WARNING + "Clear the output slot first");
+            return;
+        }
         blockMenu.getItemInSlot(INPUT_ITEM).setAmount(blockMenu.getItemInSlot(INPUT_ITEM).getAmount() - 1);
         blockMenu.getItemInSlot(INPUT_PART).setAmount(blockMenu.getItemInSlot(INPUT_PART).getAmount() - 1);
     }
@@ -155,7 +159,10 @@ public class SwappingStation extends MenuBlock {
         ItemUtils.rebuildTinkerLore(newArmour);
         ItemUtils.rebuildTinkerName(newArmour);
 
-        blockMenu.pushItem(newArmour, OUTPUT_SLOT);
+        if (!OwnedMenus.insertOutput(blockMenu, newArmour, OUTPUT_SLOT)) {
+            player.sendMessage(ThemeUtils.WARNING + "Clear the output slot first");
+            return;
+        }
         blockMenu.getItemInSlot(INPUT_ITEM).setAmount(blockMenu.getItemInSlot(INPUT_ITEM).getAmount() - 1);
         blockMenu.getItemInSlot(INPUT_PART).setAmount(blockMenu.getItemInSlot(INPUT_PART).getAmount() - 1);
     }
@@ -206,7 +213,7 @@ public class SwappingStation extends MenuBlock {
     protected void onNewInstance(@Nonnull BlockMenu blockMenu, @Nonnull Block b) {
         super.onNewInstance(blockMenu, b);
         blockMenu.addMenuClickHandler(CRAFT_BUTTON, (player, i, itemStack, clickAction) -> {
-            craft(blockMenu, player);
+            if (OwnedMenus.canAccess(blockMenu, player)) craft(blockMenu, player);
             return false;
         });
     }

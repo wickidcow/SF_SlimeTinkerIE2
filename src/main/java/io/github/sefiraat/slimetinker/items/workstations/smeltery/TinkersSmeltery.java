@@ -4,6 +4,7 @@ import io.github.mooy1.infinitylib.machines.TickingMenuBlock;
 import io.github.sefiraat.slimetinker.items.Materials;
 import io.github.sefiraat.slimetinker.SlimeTinker;
 import io.github.sefiraat.slimetinker.utils.OwnedBlocks;
+import io.github.sefiraat.slimetinker.utils.OwnedMenus;
 import io.github.sefiraat.slimetinker.utils.GUIItems;
 import io.github.sefiraat.slimetinker.utils.ThemeUtils;
 import io.github.thebusybiscuit.slimefun4.api.items.ItemGroup;
@@ -152,9 +153,10 @@ public class TinkersSmeltery extends TickingMenuBlock {
         blockMapMaster.put(Materials.SMELTERY_CONTROLLER.getItemId(), 1);
 
         Location controllerLoc = blockMenu.getLocation();
-        if (!Bukkit.isOwnedByCurrentRegion(player) || !OwnedBlocks.accessible(controllerLoc)) {
+        if (!Bukkit.isOwnedByCurrentRegion(player)) return;
+        if (!OwnedMenus.canAccess(blockMenu, player)) {
             player.sendMessage(ThemeUtils.WARNING + "The smeltery must be in your current region.");
-            blockMenu.close();
+            player.closeInventory();
             return;
         }
         Map<String, Integer> blockMapXY = getBlockMap(controllerLoc, true);
@@ -162,7 +164,7 @@ public class TinkersSmeltery extends TickingMenuBlock {
 
         if (!blockMapXY.equals(blockMapMaster) && !blockMapZY.equals(blockMapMaster)) {
             player.sendMessage(ThemeUtils.WARNING + "This multiblock has not been setup correctly.");
-            blockMenu.close();
+            player.closeInventory();
         }
 
     }

@@ -3,6 +3,7 @@ package io.github.sefiraat.slimetinker.items.workstations.tooltable;
 import io.github.mooy1.infinitylib.machines.TickingMenuBlock;
 import io.github.sefiraat.slimetinker.items.Guide;
 import io.github.sefiraat.slimetinker.items.templates.ToolDefinition;
+import io.github.sefiraat.slimetinker.utils.OwnedMenus;
 import io.github.sefiraat.slimetinker.utils.GUIItems;
 import io.github.sefiraat.slimetinker.utils.Ids;
 import io.github.sefiraat.slimetinker.utils.ItemUtils;
@@ -47,7 +48,7 @@ public class ToolTable extends TickingMenuBlock {
 
     @Override
     protected void tick(@Nonnull Block block, @Nonnull BlockMenu blockMenu) {
-        previewCraft(blockMenu);
+        if (OwnedMenus.current(block.getLocation()) == blockMenu) previewCraft(blockMenu);
     }
 
     protected void previewCraft(@Nonnull BlockMenu blockMenu) {
@@ -177,7 +178,10 @@ public class ToolTable extends TickingMenuBlock {
             return;
         }
 
-        blockMenu.pushItem(getTool(head, binding, rod).clone(), OUTPUT_SLOT);
+        if (!OwnedMenus.insertOutput(blockMenu, getTool(head, binding, rod).clone(), OUTPUT_SLOT)) {
+            player.sendMessage(ThemeUtils.WARNING + "Clear the output slot first");
+            return;
+        }
         blockMenu.getItemInSlot(INPUT_HEAD).setAmount(blockMenu.getItemInSlot(INPUT_HEAD).getAmount() - 1);
         blockMenu.getItemInSlot(INPUT_BINDING).setAmount(blockMenu.getItemInSlot(INPUT_BINDING).getAmount() - 1);
         blockMenu.getItemInSlot(INPUT_ROD).setAmount(blockMenu.getItemInSlot(INPUT_ROD).getAmount() - 1);
@@ -229,7 +233,7 @@ public class ToolTable extends TickingMenuBlock {
     protected void onNewInstance(@Nonnull BlockMenu blockMenu, @Nonnull Block b) {
         super.onNewInstance(blockMenu, b);
         blockMenu.addMenuClickHandler(CRAFT_BUTTON, (player, i, itemStack, clickAction) -> {
-            craft(blockMenu, player);
+            if (OwnedMenus.canAccess(blockMenu, player)) craft(blockMenu, player);
             return false;
         });
     }

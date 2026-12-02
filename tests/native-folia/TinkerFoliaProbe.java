@@ -3,6 +3,8 @@ package io.github.wickidcow.validation;
 import io.github.sefiraat.slimetinker.utils.OwnedItemPulls;
 import io.github.sefiraat.slimetinker.utils.OwnedParticles;
 import io.github.sefiraat.slimetinker.utils.TemporaryPower;
+import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
+import me.mrCookieSlime.Slimefun.api.BlockStorage;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -39,12 +41,14 @@ public final class TinkerFoliaProbe extends JavaPlugin {
             require(world != null, "disposable world missing");
             Location a = new Location(world, 8.5, 80, 8.5);
             Location b = new Location(world, 16392.5, 80, 8.5);
+            require(args.length == 1 && (args[0].equals("seed") || args[0].equals("restart")), "invalid stage");
+            boolean restart = args[0].equals("restart");
             // Keep both widely separated chunks loaded before testing ownership.
             CompletableFuture<Void> first = ticket(a);
             CompletableFuture<Void> second = ticket(b);
             CompletableFuture.allOf(first, second).whenComplete((ignored, error) -> {
                 if (error != null) { fail(error); return; }
-                awaitSeparateRegions(a, b, 0);
+                awaitSeparateRegions(a, b, 0, restart);
             });
         } catch (Throwable failure) { fail(failure); }
         return true;
@@ -67,13 +71,13 @@ public final class TinkerFoliaProbe extends JavaPlugin {
         return ready;
     }
 
-    private void awaitSeparateRegions(Location a, Location b, int attempt) {
+    private void awaitSeparateRegions(Location a, Location b, int attempt, boolean restart) {
         Bukkit.getRegionScheduler().runDelayed(this, a, task -> {
             try {
                 require(Bukkit.isOwnedByCurrentRegion(a), "origin callback outside owner");
                 if (Bukkit.isOwnedByCurrentRegion(b)) {
                     if (attempt >= 20) throw new IllegalStateException("regions never separated after 400 ticks");
-                    awaitSeparateRegions(a, b, attempt + 1);
+                    awaitSeparateRegions(a, b, attempt + 1, restart);
                     return;
                 }
                 Bukkit.getRegionScheduler().execute(this, b, () -> {
@@ -81,12 +85,15 @@ public final class TinkerFoliaProbe extends JavaPlugin {
                         require(Bukkit.isOwnedByCurrentRegion(b), "destination callback outside owner");
                         if (Bukkit.isOwnedByCurrentRegion(a)) {
                             if (attempt >= 20) throw new IllegalStateException("destination still owns origin");
-                            awaitSeparateRegions(a, b, attempt + 1);
+                            awaitSeparateRegions(a, b, attempt + 1, restart);
                             return;
                         }
                         getLogger().info("TINKER_FOLIA_DISTINCT_REGIONS origin=" + a + " destination=" + b);
                         Bukkit.getRegionScheduler().execute(this, a, () -> {
-                            try { exercise(a, b); } catch (Throwable failure) { fail(failure); }
+                            try {
+                                if (restart) verifySmelteries(a, b, true);
+                                else exercise(a, b);
+                            } catch (Throwable failure) { fail(failure); }
                         });
                     } catch (Throwable failure) { fail(failure); }
                 });
@@ -141,7 +148,8 @@ public final class TinkerFoliaProbe extends JavaPlugin {
                 require(java.util.Arrays.equals(before, item.getItemStack().serializeAsBytes()), "item bytes changed");
                 task.cancel();
                 item.remove();
-                finish("PASS", "distinct regions; overlapping redstone and replacement; exact item bytes after async move");
+                getLogger().info("TINKER_FOLIA_ITEM_PASS exact item bytes after async movement");
+                verifySmelteries(a, b, false);
             } catch (Throwable failure) { task.cancel(); fail(failure); }
         }, () -> fail(new IllegalStateException("item retired before proof")), 1, 5);
         require(observer != null, "item observation rejected");
@@ -153,6 +161,100 @@ public final class TinkerFoliaProbe extends JavaPlugin {
         } else {
             getLogger().info("TINKER_FOLIA_DUPLICATE_SKIPPED entity detached during async move");
         }
+    }
+
+    private void verifySmelteries(Location a, Location b, boolean restart) {
+        CompletableFuture<Void> first = smeltery(a.clone().add(2, 0, 0), 1, restart);
+        CompletableFuture<Void> second = smeltery(b.clone().add(2, 0, 0), 2, restart);
+        CompletableFuture.allOf(first, second).whenComplete((ignored, failure) -> {
+            if (failure != null) { fail(failure); return; }
+            finish("PASS", restart
+                ? "two persisted smelteries: exact independent tanks and inventory after restart; second bucket processed"
+                : "distinct regions; redstone; exact item bytes; two independent smelteries processed first bucket");
+        });
+    }
+
+    private CompletableFuture<Void> smeltery(Location point, int index, boolean restart) {
+        CompletableFuture<Void> done = new CompletableFuture<>();
+        Bukkit.getRegionScheduler().execute(this, point, () -> {
+            try {
+                require(Bukkit.isOwnedByCurrentRegion(point), "smeltery outside region");
+                // Register a real controller in the disposable core database.
+                Block block = point.getBlock();
+                if (!restart) {
+                    require(!BlockStorage.hasBlockInfo(block), "existing seed controller");
+                    SlimefunItem controller = SlimefunItem.getById("SMELTERY_CONTROLLER");
+                    require(controller != null, "controller item missing");
+                    block.setType(controller.getItem().getType(), false);
+                    BlockStorage.store(block, controller.getId());
+                }
+                awaitMenu(point, index, restart, 0, done);
+            } catch (Throwable failure) { done.completeExceptionally(failure); }
+        });
+        return done;
+    }
+
+    private void awaitMenu(Location point, int index, boolean restart, int attempt, CompletableFuture<Void> done) {
+        Bukkit.getRegionScheduler().runDelayed(this, point, task -> {
+            try {
+                require(Bukkit.isOwnedByCurrentRegion(point), "menu outside owner");
+                var menu = BlockStorage.getInventory(point);
+                if (menu == null) {
+                    require(attempt < 40, "controller menu unavailable");
+                    awaitMenu(point, index, restart, attempt + 1, done);
+                    return;
+                }
+                require("SMELTERY_CONTROLLER".equals(BlockStorage.getLocationInfo(point, "id")), "controller ID changed");
+                int expectedBefore = restart ? 250 : 0;
+                int expectedOutput = restart ? 1 : 0;
+                String lava = BlockStorage.getLocationInfo(point, "tnk-lava-level");
+                require((lava == null ? 0 : Integer.parseInt(lava)) == expectedBefore, "saved lava mismatch");
+                ItemStack output = menu.getItemInSlot(16);
+                require(expectedOutput == 0 ? output == null || output.getType().isAir()
+                    : output != null && output.getType() == Material.BUCKET && output.getAmount() == expectedOutput,
+                    "saved bucket mismatch");
+                ItemStack sentinel = menu.getItemInSlot(36);
+                if (restart) {
+                    byte[] original = Files.readAllBytes(getDataFolder().toPath().resolve("cast-" + index + ".bin"));
+                    require(sentinel != null && java.util.Arrays.equals(original, sentinel.serializeAsBytes()), "saved cast changed");
+                } else {
+                    ItemStack receipt = new ItemStack(Material.DIAMOND, index + 2);
+                    var meta = receipt.getItemMeta();
+                    meta.getPersistentDataContainer().set(new org.bukkit.NamespacedKey(this, "cast-receipt"),
+                        org.bukkit.persistence.PersistentDataType.INTEGER, index);
+                    receipt.setItemMeta(meta);
+                    menu.replaceExistingItem(36, receipt);
+                    Files.createDirectories(getDataFolder().toPath());
+                    Files.write(getDataFolder().toPath().resolve("cast-" + index + ".bin"), receipt.serializeAsBytes());
+                }
+                menu.replaceExistingItem(10, new ItemStack(Material.LAVA_BUCKET));
+                awaitProcessing(point, index, expectedBefore + 250, expectedOutput + 1, 0, done);
+            } catch (Throwable failure) { done.completeExceptionally(failure); }
+        }, 10);
+    }
+
+    private void awaitProcessing(Location point, int index, int lava, int buckets, int attempt, CompletableFuture<Void> done) {
+        Bukkit.getRegionScheduler().runDelayed(this, point, task -> {
+            try {
+                require(Bukkit.isOwnedByCurrentRegion(point), "ticker verification outside owner");
+                var menu = BlockStorage.getInventory(point);
+                require(menu != null, "controller disappeared");
+                String saved = BlockStorage.getLocationInfo(point, "tnk-lava-level");
+                ItemStack input = menu.getItemInSlot(10);
+                ItemStack output = menu.getItemInSlot(16);
+                if (!String.valueOf(lava).equals(saved) || (input != null && !input.getType().isAir() && input.getAmount() > 0)) {
+                    require(attempt < 60, "native smeltery ticker did not consume bucket");
+                    awaitProcessing(point, index, lava, buckets, attempt + 1, done);
+                    return;
+                }
+                require(output != null && output.getType() == Material.BUCKET && output.getAmount() == buckets,
+                    "bucket conservation failed");
+                byte[] original = Files.readAllBytes(getDataFolder().toPath().resolve("cast-" + index + ".bin"));
+                require(java.util.Arrays.equals(original, menu.getItemInSlot(36).serializeAsBytes()), "unrelated slot changed");
+                getLogger().info("TINKER_FOLIA_SMELTERY_PASS index=" + index + " lava=" + lava + " buckets=" + buckets);
+                done.complete(null);
+            } catch (Throwable failure) { done.completeExceptionally(failure); }
+        }, 10);
     }
 
     private static void require(boolean condition, String message) {

@@ -3,6 +3,8 @@ package io.github.sefiraat.slimetinker.utils;
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 import io.github.thebusybiscuit.slimefun4.libraries.dough.data.persistent.PersistentDataAPI;
 import org.bukkit.Location;
+import org.bukkit.Bukkit;
+import org.bukkit.util.BoundingBox;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.World;
@@ -130,12 +132,17 @@ public final class EntityUtils {
     @Nullable
     public static <T extends Entity> T getEntityLookedAtByEntityByType(@Nonnull LivingEntity lookingEntity, Class<? extends Entity> entityType) {
 
+        if (!Bukkit.isOwnedByCurrentRegion(lookingEntity)) return null;
+        Location center = lookingEntity.getLocation();
+        BoundingBox bounds = new BoundingBox(center.getX() - 15, center.getY() - 15, center.getZ() - 15,
+            center.getX() + 15, center.getY() + 15, center.getZ() + 15);
+        OwnedTargets.ChunkWindow window = OwnedTargets.ChunkWindow.covering(bounds);
+        if (!Bukkit.isOwnedByCurrentRegion(lookingEntity.getWorld(), window.minX(), window.minZ(), window.maxX(), window.maxZ())) return null;
         Vector fromLookDir = lookingEntity.getEyeLocation().getDirection();
         Vector fromEyeLoc = lookingEntity.getEyeLocation().toVector();
 
-        List<Entity> entityList = EntityUtils.getNearbyEntitiesByType(entityType, lookingEntity, 15, 15, 15);
-        for (Entity e : entityList) {
-            if (lookingEntity.hasLineOfSight(e)) {
+        for (Entity e : lookingEntity.getWorld().getNearbyEntities(center, 15, 15, 15, entityType::isInstance)) {
+            if (Bukkit.isOwnedByCurrentRegion(e) && lookingEntity.hasLineOfSight(e)) {
                 Vector entityLoc = e.getLocation().toVector();
                 Vector pEntVec = entityLoc.subtract(fromEyeLoc);
                 float angle = fromLookDir.angle(pEntVec);

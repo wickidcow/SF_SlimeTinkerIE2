@@ -14,6 +14,8 @@ import io.github.sefiraat.slimetinker.utils.EntityUtils;
 import io.github.sefiraat.slimetinker.utils.GeneralUtils;
 import io.github.sefiraat.slimetinker.utils.ItemUtils;
 import io.github.sefiraat.slimetinker.utils.Keys;
+import io.github.sefiraat.slimetinker.utils.OwnedTargets;
+import io.github.sefiraat.slimetinker.utils.OwnedParticles;
 import io.github.sefiraat.slimetinker.utils.ThemeUtils;
 import io.github.thebusybiscuit.slimefun4.api.MinecraftVersion;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
@@ -131,17 +133,10 @@ public final class InteractionEvents {
         NamespacedKey k = Keys.ARMOUR_INFINITE_CAPACITY_STORED;
         double d = PersistentDataAPI.getDouble(im, k, 0);
         if (d > 1) {
-            List<Entity> entityList = friend.getPlayer().getNearbyEntities(3, 3, 3);
-            for (Entity e : entityList) {
-                if (e instanceof LivingEntity) {
-                    LivingEntity l = (LivingEntity) e;
-                    if (l instanceof Player && l.getUniqueId() == friend.getPlayer().getUniqueId()) {
-                        continue;
-                    }
-                    l.damage(Math.floor(d));
-                    l.getWorld().spawnParticle(Particle.CLOUD, l.getLocation(), 4, 0, 0, 0);
-                }
-            }
+            OwnedTargets.forEachCoOwned(friend.getPlayer(), LivingEntity.class, 3, target -> {
+                target.damage(Math.floor(d));
+                OwnedParticles.spawn(Particle.CLOUD, target.getLocation(), 4, 0, 0, 0, 0, null);
+            });
         }
         PersistentDataAPI.setDouble(im, k, 0);
         i.setItemMeta(im);
@@ -155,10 +150,11 @@ public final class InteractionEvents {
         if (ItemUtils.onCooldown(i, cdName)) {
             p.sendMessage(ThemeUtils.WARNING + "It's Natural is on cooldown");
         } else {
-            List<Animals> animals = EntityUtils.getNearbyEntitiesByType(Animals.class, p, 3, 3, 3);
+            List<Animals> animals = new java.util.ArrayList<>();
+            OwnedTargets.forEachCoOwnedAt(p, p.getLocation(), Animals.class, 3, animals::add);
             if (animals.size() >= 2) {
-                int first = GeneralUtils.roll(animals.size(), false);
-                int second = first == animals.size() ? 0 : first + 1;
+                int first = ThreadLocalRandom.current().nextInt(animals.size());
+                int second = (first + 1) % animals.size();
                 EntityUtils.makeBreed(animals.get(first));
                 EntityUtils.makeBreed(animals.get(second));
             }

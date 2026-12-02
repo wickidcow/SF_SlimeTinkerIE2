@@ -6,17 +6,18 @@ import io.github.sefiraat.slimetinker.utils.EntityUtils;
 import io.github.sefiraat.slimetinker.utils.GeneralUtils;
 import io.github.sefiraat.slimetinker.utils.ItemUtils;
 import io.github.sefiraat.slimetinker.utils.Keys;
+import io.github.sefiraat.slimetinker.utils.OwnedTargets;
+import io.github.sefiraat.slimetinker.utils.OwnedBlocks;
+import io.github.sefiraat.slimetinker.utils.OwnedParticles;
 import io.github.sefiraat.slimetinker.utils.ThemeUtils;
 import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 import io.github.thebusybiscuit.slimefun4.libraries.dough.data.persistent.PersistentDataAPI;
 import io.github.thebusybiscuit.slimefun4.libraries.dough.protection.Interaction;
-import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Effect;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
-import org.bukkit.OfflinePlayer;
 import org.bukkit.Particle;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.entity.Animals;
@@ -31,7 +32,6 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
-import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
@@ -314,30 +314,20 @@ public final class EntityDamageEvents {
 
     public static void headAdvancedAlloy(EventFriend friend) {
         final NamespacedKey key = Keys.create("cleaved");
+        Player player = friend.getPlayer();
+        Entity primary = friend.getDamagedEntity();
+        double initialDamage = friend.getInitialDamage();
 
-        List<Entity> entityList = friend.getPlayer().getNearbyEntities(2, 2, 2);
-        entityList.removeIf(entity -> {
-            final Interaction interaction = entity instanceof Player ? Interaction.ATTACK_PLAYER : Interaction.ATTACK_ENTITY;
-            final OfflinePlayer offlinePlayer = Bukkit.getOfflinePlayer(friend.getPlayer().getUniqueId());
-
-            if (!Slimefun.getProtectionManager().hasPermission(offlinePlayer, entity.getLocation(), interaction)) {
-                return true;
-            }
-
-            final long cleaveCooldown = PersistentDataAPI.getLong(entity, key, 0);
-            return System.currentTimeMillis() < cleaveCooldown;
+        OwnedTargets.forEachCoOwned(player, LivingEntity.class, 2, target -> {
+            if (target == primary) return;
+            Interaction interaction = target instanceof Player ? Interaction.ATTACK_PLAYER : Interaction.ATTACK_ENTITY;
+            if (!OwnedBlocks.allowedEntity(player, target, interaction, true)) return;
+            if (System.currentTimeMillis() < PersistentDataAPI.getLong(target, key, 0)) return;
+            PersistentDataAPI.setLong(target, key, System.currentTimeMillis() + 1000);
+            target.damage(initialDamage, player);
+            Particle.DustOptions dust = new Particle.DustOptions(Color.fromRGB(250, 75, 10), 3);
+            OwnedParticles.spawn(Particle.DUST, target.getLocation(), 2, 1, 1, 1, 1, dust);
         });
-
-        for (Entity entity : entityList) {
-            if (entity instanceof LivingEntity && entity != friend.getDamagedEntity()) {
-                final Particle.DustOptions dustOptions = new Particle.DustOptions(Color.fromRGB(250, 75, 10), 3);
-                final LivingEntity livingEntity = (LivingEntity) entity;
-
-                PersistentDataAPI.setLong(entity, key, System.currentTimeMillis() + 1000);
-                livingEntity.damage(friend.getInitialDamage(), friend.getPlayer());
-                entity.getWorld().spawnParticle(Particle.DUST, entity.getLocation(), 2, 1, 1, 1, 1, dustOptions);
-            }
-        }
     }
 
     public static void rodRefinedIron(EventFriend friend) {
@@ -479,7 +469,6 @@ public final class EntityDamageEvents {
 
     public static void headDaxiStrength(EventFriend friend) {
         if (GeneralUtils.testChance(20, 100)) {
-            final Player player = friend.getPlayer();
             final Location location = friend.getDamagedEntity().getLocation();
 
             friend.setDamageMod(friend.getDamageMod() + 1);
@@ -488,7 +477,7 @@ public final class EntityDamageEvents {
                     double rndX = ThreadLocalRandom.current().nextDouble(-2.0, 2.1);
                     double rndY = ThreadLocalRandom.current().nextDouble(-2.0, 2.1);
                     double rndZ = ThreadLocalRandom.current().nextDouble(-2.0, 2.1);
-                    player.getWorld().spawnParticle(Particle.DUST, location.clone().add(rndX, rndY, rndZ), 2, dustOption);
+                    OwnedParticles.spawn(Particle.DUST, location.clone().add(rndX, rndY, rndZ), 2, dustOption);
                 }
             }
 

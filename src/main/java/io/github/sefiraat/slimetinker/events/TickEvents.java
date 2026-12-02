@@ -614,6 +614,7 @@ public final class TickEvents {
         Player p = friend.getPlayer();
         if (!ItemUtils.onCooldown(i, "annoying")) {
             Location l = WorldUtils.getRandomLocationInRange(p, 3, 3, 3);
+            if (!OwnedBlocks.accessible(l)) return;
             Vex v = (Vex) p.getWorld().spawnEntity(l, EntityType.VEX);
             v.setTarget(p);
             ItemUtils.setCooldown(i, "annoying", 600000);
@@ -684,9 +685,9 @@ public final class TickEvents {
                 && !(e instanceof Player)
                 && !(e instanceof ArmorStand)
                 && !(e instanceof Boss)
-                && Slimefun.getProtectionManager().hasPermission(p, e.getLocation(), Interaction.INTERACT_ENTITY)
+                && OwnedBlocks.allowedEntity(p, e, Interaction.INTERACT_ENTITY, false)
         ) {
-            e.teleport(friend.getPlayer().getLocation());
+            OwnedItemPulls.pullOwned(e, p.getLocation(), false);
         }
     }
 
@@ -712,7 +713,7 @@ public final class TickEvents {
                 for (int i = 0; i <= rnd; i++) {
                     int rndX = ThreadLocalRandom.current().nextInt(-5, 6);
                     int rndZ = ThreadLocalRandom.current().nextInt(-5, 6);
-                    player.getWorld().strikeLightningEffect(player.getLocation().clone().add(rndX, 0, rndZ));
+                    OwnedParticles.lightning(player.getLocation().clone().add(rndX, 0, rndZ));
                 }
                 PersistentDataAPI.remove(player, key);
             }

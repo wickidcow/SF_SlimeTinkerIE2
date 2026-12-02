@@ -174,6 +174,10 @@ runtime_pins.update({
     "src/main/java/io/github/sefiraat/slimetinker/listeners/BlockBreakListener.java": "7f40f37842a30d6208458bf209da9c94fedf24ce",
     "src/main/java/io/github/sefiraat/slimetinker/listeners/PlayerInteractListener.java": "ec7b8b74bfd27e75e6f4935837bb9086c8a344ac"
 })
+# Phase 2q: use native death retention instead of an in-memory respawn escrow.
+runtime_pins.update({
+    "src/main/java/io/github/sefiraat/slimetinker/listeners/EntityKilledListener.java": "a697ba9d9352de9a35fba9cb4620634b8ed69e9d"
+})
 for path, expected in runtime_pins.items():
     assert blob(Path(path).read_bytes()) == expected, ('Unreviewed runtime change', path)
 assert set(changed) == {PATH, HELPER, CASTS, TRAIL_HELPER} | set(runtime_pins), ('Unexpected production/resource changes', changed)
@@ -189,4 +193,4 @@ for node in before.findall('m:dependencies/m:dependency', ns):
         continue
     matching = [d for d in after.findall('m:dependencies/m:dependency', ns) if d.findtext('m:groupId', namespaces=ns) == group and d.findtext('m:artifactId', namespaces=ns) == artifact]
     assert len(matching) == 1 and ET.tostring(node) == ET.tostring(matching[0]), ('Changed dependency', group, artifact)
-print('Pinned historical item presentation and reviewed scheduler phases 1, 2a, 2b, 2c, 2d, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 2l, 2m, 2n, 2o and 2p; identities, resources, dependencies and credits retained.')
+print('Pinned historical item presentation and reviewed scheduler phases 1, 2a, 2b, 2c, 2d, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 2l, 2m, 2n, 2o, 2p and 2q; identities, resources, dependencies and credits retained.')

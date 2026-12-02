@@ -1,0 +1,71 @@
+package io.github.sefiraat.slimetinker.utils;
+
+import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
+import io.github.thebusybiscuit.slimefun4.libraries.dough.protection.Interaction;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.entity.Player;
+
+import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
+
+/**
+ * Fail closed when live-player protection and the destination block cannot both
+ * be accessed on this owner. Provider-specific remote checks require separate proof.
+ */
+public final class OwnedBlocks {
+
+    private OwnedBlocks() {}
+
+    public static boolean accessible(Location point) {
+        World world = point.getWorld();
+        return world != null
+            && point.getBlockY() >= world.getMinHeight()
+            && point.getBlockY() < world.getMaxHeight()
+            && Bukkit.isOwnedByCurrentRegion(point)
+            && world.isChunkLoaded(point.getBlockX() >> 4, point.getBlockZ() >> 4);
+    }
+
+    public static boolean allowed(Player player, Location point, Interaction interaction) {
+        return guarded(() -> Bukkit.isOwnedByCurrentRegion(player) && accessible(point),
+            () -> Slimefun.getProtectionManager().hasPermission(player, point.getBlock(), interaction));
+    }
+
+    static boolean guarded(BooleanSupplier ownership, BooleanSupplier permission) {
+        try {
+            return ownership.getAsBoolean() && permission.getAsBoolean();
+        } catch (RuntimeException | LinkageError failure) {
+            // Never perform an unprotected write because a provider or owner check failed.
+            return false;
+        }
+    }
+
+    public static boolean allAllowed(List<Location> points, Predicate<Location> permission) {
+        for (Location point : points) {
+            if (!permission.test(point)) return false;
+        }
+        return true;
+    }
+
+    public static List<Location> redstoneArea(Location point) {
+        return List.of(point.clone(), point.clone().add(0, 0, -1),
+            point.clone().add(0, 0, 1), point.clone().add(1, 0, 0),
+            point.clone().add(-1, 0, 0), point.clone().add(0, -1, 0),
+            point.clone().add(0, 1, 0));
+    }
+
+    public static Location randomNonAir(Location origin, int x, int y, int z) {
+        // Match the previous 49 attempts, but do not read an unowned or unloaded block.
+        for (int attempt = 1; attempt < 50; attempt++) {
+            ThreadLocalRandom random = ThreadLocalRandom.current();
+            Location point = origin.clone().add(random.nextInt(-x, x + 1),
+                random.nextInt(-y, y + 1), random.nextInt(-z, z + 1));
+            if (accessible(point) && point.getBlock().getType() != Material.AIR) return point;
+        }
+        return null;
+    }
+}

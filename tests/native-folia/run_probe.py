@@ -86,8 +86,16 @@ def main():
     (root / "server.properties").write_text("online-mode=false\nserver-ip=127.0.0.1\nserver-port=0\n"
         "level-name=tinker-folia-probe\nlevel-type=minecraft:flat\ngenerate-structures=false\n"
         "view-distance=2\nsimulation-distance=2\nmax-players=1\npause-when-empty-seconds=-1\n")
+    seed = boot(root, plugins, "seed")
+    restart = boot(root, plugins, "restart")
+    (root / "PASS.txt").write_text(seed + restart +
+        "Experimental descriptor-only test; not complete player combat, protection or release certification.\n")
+
+def boot(root, plugins, stage):
     proof = plugins / "TinkerFoliaProbe"
-    logfile = root / "native.log"
+    logfile = root / f"{stage}.log"
+    for marker in ("PASS.txt", "FAIL.txt"):
+        (proof / marker).unlink(missing_ok=True)
     with logfile.open("w") as log:
         process = subprocess.Popen(["java", "-Xms512M", "-Xmx2G", "-Dterminal.jline=false",
             "-Dterminal.ansi=false", "-jar", "folia.jar", "--nogui"], cwd=root,
@@ -101,7 +109,7 @@ def main():
                 time.sleep(1)
             else:
                 raise TimeoutError("native Folia startup")
-            process.stdin.write("tinkerfoliaprobe\n")
+            process.stdin.write(f"tinkerfoliaprobe {stage}\n")
             process.stdin.flush()
             deadline = time.monotonic() + 150
             while time.monotonic() < deadline:
@@ -130,10 +138,12 @@ def main():
     output = logfile.read_text(errors="replace")
     require(output.count("TINKER_FOLIA_DISTINCT_REGIONS") == 1, "missing distinct ownership receipt")
     require(output.count("TINKER_FOLIA_PROBE_PASS") == 1, "missing unique proof marker")
+    require(output.count("TINKER_FOLIA_SMELTERY_PASS") == 2, "both real smeltery receipts required")
+    if stage == "seed":
+        require(output.count("TINKER_FOLIA_ITEM_PASS") == 1, "item conservation receipt missing")
     require("TINKER_FOLIA_PROBE_FAIL" not in output, "failure marker")
     require(not re.search(r"Error occurred while enabling SlimeTinker|Could not pass event .* to SlimeTinker|Thread failed main thread check", output), "runtime ownership or plugin error")
-    (root / "PASS.txt").write_text((proof / "PASS.txt").read_text() +
-        "Experimental descriptor-only test; not player combat, workstation, restart or release certification.\n")
+    return (proof / "PASS.txt").read_text()
 
 if __name__ == "__main__":
     main()

@@ -222,7 +222,7 @@ jobs:
     name: Experimental Folia 26.3 multi-region item and redstone probe
     needs: [build, native-core]
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     permissions:
       contents: read
     steps:

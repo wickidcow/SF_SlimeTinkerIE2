@@ -190,6 +190,12 @@ runtime_pins.update({
     "src/main/java/io/github/sefiraat/slimetinker/items/workstations/smeltery/TinkersSmeltery.java": "f3c33af6c59cf2a28fdef240c16b1d73eedd39d2",
     "src/main/java/io/github/sefiraat/slimetinker/items/workstations/smeltery/TinkersSmelteryCache.java": "d65039a2a56378b72d631acd9a6c48a875e4c35b"
 })
+# Region-safe block targeting and protected placement.
+runtime_pins.update({
+    "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedBlocks.java": "4971c51138b152885c7b84ede3076f77bc894d94",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/BlockUtils.java": "157816fa454ea7d9688625367e8bb9fa8536b325",
+    "src/main/java/io/github/sefiraat/slimetinker/events/InteractionEvents.java": "b0db4e11a6cdc7a5d8063bffd03e380f9862dd37"
+})
 for path, expected in runtime_pins.items():
     assert blob(Path(path).read_bytes()) == expected, ('Unreviewed runtime change', path)
 assert set(changed) == {PATH, HELPER, CASTS, TRAIL_HELPER} | set(runtime_pins), ('Unexpected production/resource changes', changed)

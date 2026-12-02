@@ -31,6 +31,31 @@ public final class OwnedBlocks {
             && world.isChunkLoaded(point.getBlockX() >> 4, point.getBlockZ() >> 4);
     }
 
+    /** Preflight the complete bounding rectangle of a short ray before any Bukkit block traversal. */
+    public static boolean loadedRayWindow(Location start, Location end) {
+        World world = start.getWorld();
+        if (world == null || !world.equals(end.getWorld())
+            || !OwnedItemPulls.finite(start) || !OwnedItemPulls.finite(end)) return false;
+        int minX = Math.min(start.getBlockX(), end.getBlockX()) >> 4;
+        int maxX = Math.max(start.getBlockX(), end.getBlockX()) >> 4;
+        int minZ = Math.min(start.getBlockZ(), end.getBlockZ()) >> 4;
+        int maxZ = Math.max(start.getBlockZ(), end.getBlockZ()) >> 4;
+        if (!Bukkit.isOwnedByCurrentRegion(world, minX, minZ, maxX, maxZ)) return false;
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                if (!world.isChunkLoaded(x, z)) return false;
+            }
+        }
+        return true;
+    }
+
+    public static boolean canTrace(Player player, int distance) {
+        if (!Bukkit.isOwnedByCurrentRegion(player) || distance < 1 || distance > 100) return false;
+        Location eye = player.getEyeLocation();
+        Location end = eye.clone().add(eye.getDirection().multiply(distance));
+        return loadedRayWindow(eye, end);
+    }
+
     public static boolean allowed(Player player, Location point, Interaction interaction) {
         return guarded(() -> Bukkit.isOwnedByCurrentRegion(player) && accessible(point),
             () -> Slimefun.getProtectionManager().hasPermission(player, point.getBlock(), interaction));

@@ -4,6 +4,7 @@ import io.github.sefiraat.slimetinker.utils.OwnedItemPulls;
 import io.github.sefiraat.slimetinker.utils.OwnedParticles;
 import io.github.sefiraat.slimetinker.utils.TemporaryPower;
 import io.github.sefiraat.slimetinker.utils.OwnedMenus;
+import io.github.sefiraat.slimetinker.utils.OwnedBlocks;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItem;
 import me.mrCookieSlime.Slimefun.api.BlockStorage;
 import org.bukkit.Bukkit;
@@ -105,6 +106,8 @@ public final class TinkerFoliaProbe extends JavaPlugin {
     private void exercise(Location a, Location b) {
         require(Bukkit.isOwnedByCurrentRegion(a), "origin ownership");
         require(!Bukkit.isOwnedByCurrentRegion(b), "probe requires distinct regions");
+        require(OwnedBlocks.loadedRayWindow(a, a.clone().add(2, 0, 2)), "loaded local ray rejected");
+        require(!OwnedBlocks.loadedRayWindow(a, b), "foreign ray accepted");
         Block block = a.clone().add(0, -2, 0).getBlock();
         block.getRelative(0, -1, 0).setType(Material.STONE, false);
         Switch lever = (Switch) Material.LEVER.createBlockData();

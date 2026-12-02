@@ -234,17 +234,15 @@ public final class InteractionEvents {
 
     public static void headBoomerite(EventFriend friend) {
         Player player = friend.getPlayer();
-        BlockFace blockFace = BlockUtils.getTargetedBlockFace(player);
+        BlockFace blockFace = BlockUtils.getTargetedBlockFace(player, 5);
         if (blockFace != null && blockFace != BlockFace.UP && blockFace != BlockFace.DOWN) {
             Block target = player.getTargetBlock(null, 5);
-            if (target.getType() != Material.AIR) {
-                Block place = target.getRelative(blockFace);
-                if (place.getType() == Material.AIR && Slimefun.getProtectionManager()
-                                                               .hasPermission(player, place, Interaction.PLACE_BLOCK)) {
-                    place.setType(Material.LADDER);
-                    Directional directional = (Directional) place.getBlockData();
+            if (OwnedBlocks.accessible(target.getLocation()) && target.getType() != Material.AIR) {
+                Location point = target.getLocation().add(blockFace.getModX(), blockFace.getModY(), blockFace.getModZ());
+                if (OwnedBlocks.allowed(player, point, Interaction.PLACE_BLOCK) && point.getBlock().getType() == Material.AIR) {
+                    Directional directional = (Directional) Material.LADDER.createBlockData();
                     directional.setFacing(blockFace);
-                    place.setBlockData(directional);
+                    point.getBlock().setBlockData(directional);
                 }
             }
         }
@@ -255,12 +253,10 @@ public final class InteractionEvents {
         final ItemStack tool = friend.getActiveStack();
         final Player player = friend.getPlayer();
         if (!ItemUtils.onCooldown(tool, "celebrate")) {
-            Block potential = player.getTargetBlock(null, 5).getRelative(BlockFace.UP);
-            if (potential.getType() == Material.AIR && Slimefun.getProtectionManager()
-                                                               .hasPermission(player,
-                                                                              potential,
-                                                                              Interaction.PLACE_BLOCK
-                                                               )) {
+            if (!OwnedBlocks.canTrace(player, 5)) return;
+            Location point = player.getTargetBlock(null, 5).getLocation().add(0, 1, 0);
+            if (OwnedBlocks.allowed(player, point, Interaction.PLACE_BLOCK) && point.getBlock().getType() == Material.AIR) {
+                Block potential = point.getBlock();
                 MinecraftVersion minecraftVersion = Slimefun.getMinecraftVersion();
                 potential.setType(minecraftVersion.isAtLeast(MinecraftVersion.MINECRAFT_1_17) ?
                                   Material.BLACK_CANDLE_CAKE :

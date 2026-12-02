@@ -25,6 +25,14 @@ class OwnedItemPullsTest {
     }
 
     @Test
+    void malformedCoordinatesCannotEnterDirectTeleport() {
+        assertTrue(OwnedItemPulls.finite(new Location(null, 1, 64, -5, 180, 15)));
+        assertFalse(OwnedItemPulls.finite(new Location(null, Double.NaN, 64, 0)));
+        assertFalse(OwnedItemPulls.finite(new Location(null, 0, Double.POSITIVE_INFINITY, 0)));
+        assertFalse(OwnedItemPulls.finite(new Location(null, 0, 64, 0, Float.NaN, 0)));
+    }
+
+    @Test
     void delayedMagicTeleportRejectsDistantTarget() {
         Location initial = new Location(null, 2, 64, 8);
         assertTrue(OwnedItemPulls.stillNear(initial, new Location(null, 5, 68, 8)));

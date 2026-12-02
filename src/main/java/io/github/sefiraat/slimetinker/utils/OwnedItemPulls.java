@@ -15,6 +15,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.function.Supplier;
+import java.util.function.Consumer;
 
 /** Attraction traits share one nonblocking teleport token per entity. */
 public final class OwnedItemPulls {
@@ -39,6 +40,38 @@ public final class OwnedItemPulls {
         if (!target.isValid() || !target.getWorld().equals(origin.getWorld())) return;
         Location destination = destination(target.getLocation(), origin, halfway, horizontalOffset);
         submit(IN_FLIGHT, target.getUniqueId(), () -> target.teleportAsync(destination));
+    }
+
+    /**
+     * Direct movement, including deliberate cross-world recall, shares the same
+     * per-entity token as attraction. Completion only touches the player's owner.
+     */
+    public static boolean teleportOwned(Player player, Location destination, Consumer<Boolean> completion) {
+        if (!Bukkit.isOwnedByCurrentRegion(player)) {
+            throw new IllegalStateException("Player teleport outside owner");
+        }
+        if (!player.isOnline() || !player.isValid() || destination == null
+            || destination.getWorld() == null || !finite(destination)) return false;
+        SlimeTinker plugin = SlimeTinker.getInstance();
+        Location point = destination.clone();
+        return submit(IN_FLIGHT, player.getUniqueId(), () -> {
+            CompletableFuture<Boolean> future = player.teleportAsync(point);
+            future.whenComplete((success, failure) -> {
+                if (!plugin.isEnabled()) return;
+                player.getScheduler().execute(plugin, () -> {
+                    if (plugin.isEnabled() && player.isOnline() && player.isValid()
+                        && Bukkit.isOwnedByCurrentRegion(player)) {
+                        completion.accept(failure == null && Boolean.TRUE.equals(success));
+                    }
+                }, null, 1);
+            });
+            return future;
+        });
+    }
+
+    static boolean finite(Location point) {
+        return Double.isFinite(point.getX()) && Double.isFinite(point.getY()) && Double.isFinite(point.getZ())
+            && Float.isFinite(point.getYaw()) && Float.isFinite(point.getPitch());
     }
 
     /**

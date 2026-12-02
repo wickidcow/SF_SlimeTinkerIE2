@@ -38,15 +38,13 @@ public final class TinkerFoliaProbe extends JavaPlugin {
             World world = Bukkit.getWorld("tinker-folia-probe");
             require(world != null, "disposable world missing");
             Location a = new Location(world, 8.5, 80, 8.5);
-            Location b = new Location(world, 1032.5, 80, 8.5);
+            Location b = new Location(world, 16392.5, 80, 8.5);
             // Keep both widely separated chunks loaded before testing ownership.
             CompletableFuture<Void> first = ticket(a);
             CompletableFuture<Void> second = ticket(b);
             CompletableFuture.allOf(first, second).whenComplete((ignored, error) -> {
                 if (error != null) { fail(error); return; }
-                Bukkit.getRegionScheduler().runDelayed(this, a, task -> {
-                    try { exercise(a, b); } catch (Throwable failure) { fail(failure); }
-                }, 20);
+                awaitSeparateRegions(a, b, 0);
             });
         } catch (Throwable failure) { fail(failure); }
         return true;
@@ -67,6 +65,33 @@ public final class TinkerFoliaProbe extends JavaPlugin {
                 });
             });
         return ready;
+    }
+
+    private void awaitSeparateRegions(Location a, Location b, int attempt) {
+        Bukkit.getRegionScheduler().runDelayed(this, a, task -> {
+            try {
+                require(Bukkit.isOwnedByCurrentRegion(a), "origin callback outside owner");
+                if (Bukkit.isOwnedByCurrentRegion(b)) {
+                    if (attempt >= 20) throw new IllegalStateException("regions never separated after 400 ticks");
+                    awaitSeparateRegions(a, b, attempt + 1);
+                    return;
+                }
+                Bukkit.getRegionScheduler().execute(this, b, () -> {
+                    try {
+                        require(Bukkit.isOwnedByCurrentRegion(b), "destination callback outside owner");
+                        if (Bukkit.isOwnedByCurrentRegion(a)) {
+                            if (attempt >= 20) throw new IllegalStateException("destination still owns origin");
+                            awaitSeparateRegions(a, b, attempt + 1);
+                            return;
+                        }
+                        getLogger().info("TINKER_FOLIA_DISTINCT_REGIONS origin=" + a + " destination=" + b);
+                        Bukkit.getRegionScheduler().execute(this, a, () -> {
+                            try { exercise(a, b); } catch (Throwable failure) { fail(failure); }
+                        });
+                    } catch (Throwable failure) { fail(failure); }
+                });
+            } catch (Throwable failure) { fail(failure); }
+        }, 20);
     }
 
     private void exercise(Location a, Location b) {

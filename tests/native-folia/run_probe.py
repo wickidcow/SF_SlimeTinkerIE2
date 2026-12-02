@@ -80,6 +80,8 @@ def main():
                     "-d", str(classes), str(here / "TinkerFoliaProbe.java")], check=True, timeout=120)
     shutil.copyfile(here / "plugin.yml", classes / "plugin.yml")
     subprocess.run(["jar", "cf", str(plugins / "TinkerFoliaProbe.jar"), "-C", str(classes), "."], check=True)
+    (root / "config").mkdir(exist_ok=True)
+    (root / "config/paper-global.yml").write_text("threaded-regions:\n  threads: 2\n")
     (root / "eula.txt").write_text("eula=true\n")
     (root / "server.properties").write_text("online-mode=false\nserver-ip=127.0.0.1\nserver-port=0\n"
         "level-name=tinker-folia-probe\nlevel-type=minecraft:flat\ngenerate-structures=false\n"
@@ -104,7 +106,10 @@ def main():
             deadline = time.monotonic() + 150
             while time.monotonic() < deadline:
                 require(process.poll() is None, "server exited during probe")
-                require(not (proof / "FAIL.txt").exists(), "native probe failed")
+                if (proof / "FAIL.txt").exists():
+                    reason = (proof / "FAIL.txt").read_text(errors="replace")
+                    (root / "FAIL.txt").write_text(reason)
+                    raise RuntimeError("native probe failed: " + reason)
                 if (proof / "PASS.txt").is_file():
                     break
                 time.sleep(1)
@@ -113,11 +118,17 @@ def main():
             process.stdin.write("stop\n")
             process.stdin.flush()
             require(process.wait(timeout=120) == 0, "unclean shutdown")
+        except Exception:
+            # Flush the useful server diagnostic to Actions even when artifact
+            # retrieval is unavailable. Keep the exact failure as a failed gate.
+            print(logfile.read_text(errors="replace")[-18000:], file=sys.stderr, flush=True)
+            raise
         finally:
             if process.poll() is None:
                 process.kill()
                 process.wait(timeout=15)
     output = logfile.read_text(errors="replace")
+    require(output.count("TINKER_FOLIA_DISTINCT_REGIONS") == 1, "missing distinct ownership receipt")
     require(output.count("TINKER_FOLIA_PROBE_PASS") == 1, "missing unique proof marker")
     require("TINKER_FOLIA_PROBE_FAIL" not in output, "failure marker")
     require(not re.search(r"Error occurred while enabling SlimeTinker|Could not pass event .* to SlimeTinker|Thread failed main thread check", output), "runtime ownership or plugin error")

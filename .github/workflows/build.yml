@@ -265,6 +265,7 @@ jobs:
             folia-evidence/*.log
             folia-evidence/provenance.json
             folia-evidence/PASS.txt
+            folia-evidence/FAIL.txt
           if-no-files-found: warn
 
   publish:

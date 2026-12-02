@@ -119,6 +119,7 @@ public final class TinkerFoliaProbe extends JavaPlugin {
         TemporaryPower.release(changed);
         require(block.getType() == Material.STONE, "replacement overwritten");
         require(TemporaryPower.acquire(b) == null, "foreign block accepted");
+        getLogger().info("TINKER_FOLIA_REDSTONE_PASS overlap, restoration, replacement, foreign rejection");
 
         ItemStack stack = new ItemStack(Material.DIAMOND, 7);
         var meta = stack.getItemMeta();
@@ -130,9 +131,9 @@ public final class TinkerFoliaProbe extends JavaPlugin {
         item.setGravity(false);
         item.setPickupDelay(Integer.MAX_VALUE);
         OwnedParticles.spawn(Particle.HEART, b, 1);
-        OwnedItemPulls.pullOwned(item, b, false);
-        OwnedItemPulls.pullOwned(item, b, false);
-        item.getScheduler().runAtFixedRate(this, task -> {
+        // Register observation while the item is still owned. Folia can detach it
+        // synchronously during teleportAsync; no further direct access is safe.
+        var observer = item.getScheduler().runAtFixedRate(this, task -> {
             try {
                 require(Bukkit.isOwnedByCurrentRegion(item), "item callback outside owner");
                 if (item.getLocation().distanceSquared(b) > 1) return;
@@ -143,6 +144,15 @@ public final class TinkerFoliaProbe extends JavaPlugin {
                 finish("PASS", "distinct regions; overlapping redstone and replacement; exact item bytes after async move");
             } catch (Throwable failure) { task.cancel(); fail(failure); }
         }, () -> fail(new IllegalStateException("item retired before proof")), 1, 5);
+        require(observer != null, "item observation rejected");
+        require(Bukkit.isOwnedByCurrentRegion(item), "initial item owner");
+        OwnedItemPulls.pullOwned(item, b, false);
+        if (Bukkit.isOwnedByCurrentRegion(item)) {
+            OwnedItemPulls.pullOwned(item, b, false);
+            getLogger().info("TINKER_FOLIA_DUPLICATE_ATTEMPT owned");
+        } else {
+            getLogger().info("TINKER_FOLIA_DUPLICATE_SKIPPED entity detached during async move");
+        }
     }
 
     private static void require(boolean condition, String message) {

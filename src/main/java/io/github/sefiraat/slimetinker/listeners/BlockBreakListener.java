@@ -1,6 +1,8 @@
 package io.github.sefiraat.slimetinker.listeners;
 
 import io.github.sefiraat.slimetinker.events.friend.EventChannels;
+import io.github.sefiraat.slimetinker.SlimeTinker;
+import org.bukkit.Bukkit;
 import io.github.sefiraat.slimetinker.events.friend.EventFriend;
 import io.github.sefiraat.slimetinker.events.friend.TraitEventType;
 import io.github.sefiraat.slimetinker.modifiers.Modifications;
@@ -31,21 +33,22 @@ import org.bukkit.persistence.PersistentDataType;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.List;
 import java.util.Map;
 
 public class BlockBreakListener implements Listener {
 
-    public static final Map<Location, EventFriend> EVENT_FRIEND_MAP = new HashMap<>();
+    public static final Map<Location, EventFriend> EVENT_FRIEND_MAP = new ConcurrentHashMap<>();
 
     @SuppressWarnings("unused")
     @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
     public void onBlockBreak(BlockBreakEvent event) {
 
         Player player = event.getPlayer();
-        ItemStack heldItem = player.getInventory().getItemInMainHand();
         Block block = event.getBlock();
+        if (!Bukkit.isOwnedByCurrentRegion(player) || !Bukkit.isOwnedByCurrentRegion(block.getLocation())) return;
+        ItemStack heldItem = player.getInventory().getItemInMainHand();
 
         if (Slimefun.getIntegrations().isEventFaked(event)
             || Slimefun.getIntegrations().isCustomBlock(event.getBlock())
@@ -86,7 +89,11 @@ public class BlockBreakListener implements Listener {
                 }
             }
 
-            EVENT_FRIEND_MAP.put(block.getLocation(), friend);
+            Location point = block.getLocation();
+            EVENT_FRIEND_MAP.put(point, friend);
+            // Cancelled/no-drop breaks must not leave a stale transaction behind.
+            Bukkit.getRegionScheduler().runDelayed(SlimeTinker.getInstance(), point,
+                task -> EVENT_FRIEND_MAP.remove(point, friend), 1);
         }
     }
 
@@ -97,7 +104,9 @@ public class BlockBreakListener implements Listener {
         Location location = block.getLocation();
         EventFriend friend = EVENT_FRIEND_MAP.remove(location);
 
-        if (friend != null) {
+        if (friend != null && Bukkit.isOwnedByCurrentRegion(location)
+            && Bukkit.isOwnedByCurrentRegion(friend.getPlayer())
+            && friend.getPlayer().getUniqueId().equals(event.getPlayer().getUniqueId())) {
             event.getItems().clear();
             Player player = friend.getPlayer();
             for (ItemStack i : friend.getDrops()) {

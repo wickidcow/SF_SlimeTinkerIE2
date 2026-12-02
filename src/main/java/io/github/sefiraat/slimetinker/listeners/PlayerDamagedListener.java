@@ -3,6 +3,7 @@ package io.github.sefiraat.slimetinker.listeners;
 import io.github.sefiraat.slimetinker.events.friend.EventFriend;
 import io.github.sefiraat.slimetinker.events.friend.TraitEventType;
 import io.github.sefiraat.slimetinker.modifiers.Modifications;
+import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Material;
 import org.bukkit.Particle;
@@ -33,6 +34,7 @@ public class PlayerDamagedListener implements Listener {
         }
 
         Player player = (Player) event.getEntity();
+        if (!Bukkit.isOwnedByCurrentRegion(player)) return;
 
         EventFriend friend = new EventFriend(player, TraitEventType.PLAYER_DAMAGED);
 
@@ -62,10 +64,12 @@ public class PlayerDamagedListener implements Listener {
         }
 
         Player player = (Player) event.getEntity();
+        if (!Bukkit.isOwnedByCurrentRegion(player)) return;
 
         EventFriend friend = new EventFriend(player, TraitEventType.PLAYER_DAMAGED);
 
-        friend.setDamagingEntity(event.getDamager());
+        // Source-dependent defensive effects must not inspect a foreign attacker.
+        if (Bukkit.isOwnedByCurrentRegion(event.getDamager())) friend.setDamagingEntity(event.getDamager());
         friend.setCause(event.getCause());
         friend.setInitialDamage(event.getDamage());
 
@@ -96,7 +100,7 @@ public class PlayerDamagedListener implements Listener {
     }
 
     private void modCheckDiamond(@Nonnull EntityDamageByEntityEvent event, int level) {
-        if (event.getDamager() instanceof LivingEntity) {
+        if (event.getDamager() instanceof LivingEntity && Bukkit.isOwnedByCurrentRegion(event.getDamager())) {
             LivingEntity l = (LivingEntity) event.getDamager();
             int rnd = ThreadLocalRandom.current().nextInt(1, 11);
             if (rnd <= (level)) {

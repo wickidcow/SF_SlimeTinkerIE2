@@ -7,6 +7,7 @@ import io.github.sefiraat.slimetinker.modifiers.Modifications;
 import io.github.sefiraat.slimetinker.utils.EntityUtils;
 import io.github.sefiraat.slimetinker.utils.Experience;
 import io.github.sefiraat.slimetinker.utils.ItemUtils;
+import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -23,7 +24,8 @@ import org.bukkit.inventory.ItemStack;
 
 import javax.annotation.Nonnull;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -33,26 +35,24 @@ import static io.github.sefiraat.slimetinker.events.friend.EventChannels.settleP
 
 public class EntityKilledListener implements Listener {
 
-    protected final Map<Player, List<ItemStack>> heldItems = new HashMap<>();
+    protected final Map<UUID, List<ItemStack>> heldItems = new ConcurrentHashMap<>();
 
     @SuppressWarnings("unused")
     @EventHandler
     public void onPlayerDeath(PlayerDeathEvent event) {
         Player p = event.getEntity();
+        if (!Bukkit.isOwnedByCurrentRegion(p)) return;
         List<ItemStack> list = new ArrayList<>();
-        if (heldItems.containsKey(p)) {
-            list.addAll(heldItems.get(p));
-        }
-
-        for (ItemStack i : event.getDrops()) {
-            if (ItemUtils.cannotDrop(i)) {
-                list.add(i);
-            }
-        }
-        for (ItemStack i : list) {
-            event.getDrops().remove(i);
-        }
-        heldItems.put(p, list);
+        List<ItemStack> previous = heldItems.get(p.getUniqueId());
+        if (previous != null) list.addAll(previous);
+        // Remove only the actual protected drops from this death, not equal
+        // stacks from a previous death.
+        event.getDrops().removeIf(item -> {
+            if (!ItemUtils.cannotDrop(item)) return false;
+            list.add(item.clone());
+            return true;
+        });
+        if (!list.isEmpty()) heldItems.put(p.getUniqueId(), list);
 
     }
 
@@ -60,12 +60,15 @@ public class EntityKilledListener implements Listener {
     @EventHandler
     public void onPlayerRespawn(PlayerRespawnEvent event) {
         Player p = event.getPlayer();
-        if (heldItems.containsKey(p)) {
-            for (ItemStack i : heldItems.get(p)) {
-                p.getInventory().addItem(i);
-            }
+        if (!Bukkit.isOwnedByCurrentRegion(p)) return;
+        List<ItemStack> pending = heldItems.remove(p.getUniqueId());
+        if (pending == null) return;
+        List<ItemStack> overflow = new ArrayList<>();
+        for (ItemStack i : pending) {
+            overflow.addAll(p.getInventory().addItem(i.clone()).values());
         }
-        heldItems.remove(p);
+        // Protected items must not be lost or dropped because the inventory is full.
+        if (!overflow.isEmpty()) heldItems.put(p.getUniqueId(), overflow);
     }
 
     @SuppressWarnings("unused")
@@ -73,11 +76,12 @@ public class EntityKilledListener implements Listener {
     public void onEntityDeath(EntityDeathEvent event) {
         LivingEntity dyingEntity = event.getEntity();
 
-        if (dyingEntity.getKiller() == null || isInvalidEvent(event)) {
+        if (!Bukkit.isOwnedByCurrentRegion(dyingEntity) || dyingEntity.getKiller() == null || isInvalidEvent(event)) {
             return;
         }
 
         Player player = dyingEntity.getKiller();
+        if (player == null || !Bukkit.isOwnedByCurrentRegion(player)) return;
         ItemStack heldItem = player.getInventory().getItemInMainHand();
 
         EventFriend friend = new EventFriend(player, TraitEventType.ENTITY_DAMAGED);

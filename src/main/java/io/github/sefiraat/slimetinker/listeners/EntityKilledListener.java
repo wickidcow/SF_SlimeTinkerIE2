@@ -16,17 +16,16 @@ import org.bukkit.entity.ChestedHorse;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.inventory.ItemStack;
 
 import javax.annotation.Nonnull;
-import java.util.ArrayList;
-import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Iterator;
 import java.util.List;
+import java.util.function.Predicate;
 import java.util.Map;
 
 import static io.github.sefiraat.slimetinker.events.friend.EventChannels.checkArmour;
@@ -35,40 +34,25 @@ import static io.github.sefiraat.slimetinker.events.friend.EventChannels.settleP
 
 public class EntityKilledListener implements Listener {
 
-    protected final Map<UUID, List<ItemStack>> heldItems = new ConcurrentHashMap<>();
-
     @SuppressWarnings("unused")
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onPlayerDeath(PlayerDeathEvent event) {
-        Player p = event.getEntity();
-        if (!Bukkit.isOwnedByCurrentRegion(p)) return;
-        List<ItemStack> list = new ArrayList<>();
-        List<ItemStack> previous = heldItems.get(p.getUniqueId());
-        if (previous != null) list.addAll(previous);
-        // Remove only the actual protected drops from this death, not equal
-        // stacks from a previous death.
-        event.getDrops().removeIf(item -> {
-            if (!ItemUtils.cannotDrop(item)) return false;
-            list.add(item.clone());
-            return true;
-        });
-        if (!list.isEmpty()) heldItems.put(p.getUniqueId(), list);
-
+        if (!Bukkit.isOwnedByCurrentRegion(event.getEntity()) || event.getKeepInventory()) return;
+        // Paper retains matching stacks in their original inventory slots. Transfer
+        // the actual drops, not copies inserted after respawn. Removing them from
+        // the drop list is mandatory to avoid duplication.
+        retainProtected(event.getDrops(), event.getItemsToKeep(), ItemUtils::cannotDrop);
     }
 
-    @SuppressWarnings("unused")
-    @EventHandler
-    public void onPlayerRespawn(PlayerRespawnEvent event) {
-        Player p = event.getPlayer();
-        if (!Bukkit.isOwnedByCurrentRegion(p)) return;
-        List<ItemStack> pending = heldItems.remove(p.getUniqueId());
-        if (pending == null) return;
-        List<ItemStack> overflow = new ArrayList<>();
-        for (ItemStack i : pending) {
-            overflow.addAll(p.getInventory().addItem(i.clone()).values());
+    static <T> void retainProtected(List<T> drops, List<T> retained, Predicate<T> protectedItem) {
+        Iterator<T> iterator = drops.iterator();
+        while (iterator.hasNext()) {
+            T item = iterator.next();
+            if (protectedItem.test(item)) {
+                retained.add(item);
+                iterator.remove();
+            }
         }
-        // Protected items must not be lost or dropped because the inventory is full.
-        if (!overflow.isEmpty()) heldItems.put(p.getUniqueId(), overflow);
     }
 
     @SuppressWarnings("unused")

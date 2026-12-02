@@ -7,6 +7,7 @@ import io.github.sefiraat.slimetinker.utils.Experience;
 import io.github.sefiraat.slimetinker.utils.Ids;
 import io.github.sefiraat.slimetinker.utils.ItemUtils;
 import io.github.sefiraat.slimetinker.utils.ThemeUtils;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
@@ -27,6 +28,8 @@ public class PlayerInteractListener implements Listener {
     public void onInteract(PlayerInteractEvent event) {
 
         Player player = event.getPlayer();
+        if (!Bukkit.isOwnedByCurrentRegion(player) || (event.getClickedBlock() != null
+            && !Bukkit.isOwnedByCurrentRegion(event.getClickedBlock().getLocation()))) return;
         ItemStack heldItem = player.getInventory().getItemInMainHand();
 
         EventFriend friend = new EventFriend(player, TraitEventType.INTERACT);
@@ -44,7 +47,8 @@ public class PlayerInteractListener implements Listener {
 
     @EventHandler
     public void onTillOrPath(PlayerInteractEvent event) {
-        if (event.getAction() == Action.RIGHT_CLICK_BLOCK) {
+        if (event.getAction() == Action.RIGHT_CLICK_BLOCK && Bukkit.isOwnedByCurrentRegion(event.getPlayer())
+            && event.getClickedBlock() != null && Bukkit.isOwnedByCurrentRegion(event.getClickedBlock().getLocation())) {
             ItemStack itemStack = event.getItem();
             if (eventIsTinkersTillOrPath(itemStack, event.getClickedBlock())) {
                 if (ItemUtils.isTinkersBroken(itemStack)) {

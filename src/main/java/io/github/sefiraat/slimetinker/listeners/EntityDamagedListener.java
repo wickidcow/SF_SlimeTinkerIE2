@@ -4,6 +4,7 @@ import io.github.sefiraat.slimetinker.events.friend.EventFriend;
 import io.github.sefiraat.slimetinker.events.friend.TraitEventType;
 import io.github.sefiraat.slimetinker.modifiers.Modifications;
 import io.github.sefiraat.slimetinker.utils.EntityUtils;
+import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Material;
 import org.bukkit.Particle;
@@ -35,6 +36,7 @@ public class EntityDamagedListener implements Listener {
         }
 
         Player player = (Player) event.getDamager();
+        if (!Bukkit.isOwnedByCurrentRegion(player) || !Bukkit.isOwnedByCurrentRegion(event.getEntity())) return;
         ItemStack heldItem = player.getInventory().getItemInMainHand();
 
         EventFriend friend = new EventFriend(player, TraitEventType.ENTITY_DAMAGED);
@@ -93,6 +95,7 @@ public class EntityDamagedListener implements Listener {
         return !(event.getDamager() instanceof Player)
             || event.isCancelled()
             || !(entity instanceof LivingEntity)
+            || !Bukkit.isOwnedByCurrentRegion(entity)
             || EntityUtils.isTrainingDummy(entity)
             || EntityUtils.shouldIgnoreDamage(entity);
     }

@@ -624,14 +624,13 @@ public final class TickEvents {
         ItemStack i = friend.getActiveStack();
         Player p = friend.getPlayer();
         if (!ItemUtils.isTinkersBroken(i)) {
-            List<Mob> mobs = EntityUtils.getNearbyEntitiesByType(Mob.class, p, 3, 3, 3);
-            for (Mob m : mobs) {
+            OwnedTargets.forEachCoOwnedAt(p, p.getLocation(), Mob.class, 3, m -> {
                 if (m.getHealth() >= 2) {
                     m.damage(1);
-                    m.getWorld().spawnParticle(Particle.FLASH, m.getLocation(), 1, 0.5, 0.5, 0.5);
+                    OwnedParticles.spawn(Particle.FLASH, m.getLocation(), 1, 0.5, 0.5, 0.5, 0, null);
                     ItemUtils.damageTinkersItem(i, 1);
                 }
-            }
+            });
         }
     }
 
@@ -693,12 +692,9 @@ public final class TickEvents {
 
     public static void linksOsmiumSuperalloy(EventFriend friend) {
         Player p = friend.getPlayer();
-        List<Mob> mobs = EntityUtils.getNearbyEntitiesByType(Mob.class, p, 2, 2, 2);
-        for (Mob m : mobs) {
-            if (m.getHealth() > 1) {
-                m.damage(1, p);
-            }
-        }
+        OwnedTargets.forEachCoOwnedAt(p, p.getLocation(), Mob.class, 2, m -> {
+            if (m.getHealth() > 1) m.damage(1, p);
+        });
     }
 
     public static void plateReinforcedSlimesteel(EventFriend friend) {

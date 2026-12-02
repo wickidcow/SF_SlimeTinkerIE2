@@ -69,6 +69,46 @@ public final class OwnedTargets {
         discover(source, type, bounds, null, effect);
     }
 
+    /**
+     * Synchronous subset for effects requiring the live source (attributed damage or
+     * inventory mutation). Never schedule the source-dependent callback on a foreign
+     * owner. Separate calls intentionally retain separate hits.
+     */
+    public static <T extends Entity> void forEachCoOwnedAt(Player source, Location center, Class<T> type,
+                                                         double range, Consumer<T> effect) {
+        if (!Bukkit.isOwnedByCurrentRegion(source)) {
+            throw new IllegalStateException("Combat discovery outside source owner");
+        }
+        World world = source.getWorld();
+        if (!world.equals(center.getWorld())) return;
+        UUID sourceId = source.getUniqueId();
+        BoundingBox bounds = new BoundingBox(center.getX() - range, center.getY() - range, center.getZ() - range,
+            center.getX() + range, center.getY() + range, center.getZ() + range);
+        ChunkWindow window = ChunkWindow.covering(bounds);
+        Set<UUID> seen = new java.util.HashSet<>();
+        Consumer<Entity> visit = entity -> {
+            if (!type.isInstance(entity) || !Bukkit.isOwnedByCurrentRegion(source)
+                || !Bukkit.isOwnedByCurrentRegion(entity)) return;
+            UUID id = entity.getUniqueId();
+            if (!sourceId.equals(id) && entity.isValid() && world.equals(entity.getWorld())
+                && bounds.overlaps(entity.getBoundingBox()) && seen.add(id)) {
+                effect.accept(type.cast(entity));
+            }
+        };
+        if (Bukkit.isOwnedByCurrentRegion(world, window.minX(), window.minZ(), window.maxX(), window.maxZ())) {
+            for (Entity entity : world.getNearbyEntities(bounds)) visit.accept(entity);
+        } else {
+            for (int x = window.minX(); x <= window.maxX(); x++) {
+                for (int z = window.minZ(); z <= window.maxZ(); z++) {
+                    if (!Bukkit.isOwnedByCurrentRegion(world, x, z) || !world.isChunkLoaded(x, z)) continue;
+                    Chunk chunk = world.getChunkAt(x, z);
+                    if (!chunk.isEntitiesLoaded()) continue;
+                    for (Entity entity : chunk.getEntities()) visit.accept(entity);
+                }
+            }
+        }
+    }
+
     private static <T extends Entity> void discover(Player source, Class<T> type, BoundingBox bounds,
                                                      Double entityRange, Consumer<T> effect) {
         World world = source.getWorld();

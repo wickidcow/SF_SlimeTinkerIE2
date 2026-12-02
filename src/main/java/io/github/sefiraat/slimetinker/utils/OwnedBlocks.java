@@ -7,6 +7,7 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Entity;
 
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
@@ -33,6 +34,14 @@ public final class OwnedBlocks {
     public static boolean allowed(Player player, Location point, Interaction interaction) {
         return guarded(() -> Bukkit.isOwnedByCurrentRegion(player) && accessible(point),
             () -> Slimefun.getProtectionManager().hasPermission(player, point.getBlock(), interaction));
+    }
+
+    public static boolean allowedEntity(Player player, Entity target, Interaction interaction, boolean offlineLookup) {
+        return guarded(() -> Bukkit.isOwnedByCurrentRegion(player) && Bukkit.isOwnedByCurrentRegion(target)
+                && target.isValid() && player.getWorld().equals(target.getWorld()) && accessible(target.getLocation()),
+            () -> offlineLookup
+                ? Slimefun.getProtectionManager().hasPermission(Bukkit.getOfflinePlayer(player.getUniqueId()), target.getLocation(), interaction)
+                : Slimefun.getProtectionManager().hasPermission(player, target.getLocation(), interaction));
     }
 
     static boolean guarded(BooleanSupplier ownership, BooleanSupplier permission) {

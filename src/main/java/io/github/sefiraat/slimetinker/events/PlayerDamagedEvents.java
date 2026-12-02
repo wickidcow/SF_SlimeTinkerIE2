@@ -8,6 +8,8 @@ import io.github.sefiraat.slimetinker.utils.EntityUtils;
 import io.github.sefiraat.slimetinker.utils.GeneralUtils;
 import io.github.sefiraat.slimetinker.utils.ItemUtils;
 import io.github.sefiraat.slimetinker.utils.Keys;
+import io.github.sefiraat.slimetinker.utils.OwnedParticles;
+import io.github.sefiraat.slimetinker.utils.OwnedItemPulls;
 import io.github.sefiraat.slimetinker.utils.ThemeUtils;
 import io.github.sefiraat.slimetinker.utils.WorldUtils;
 import io.github.thebusybiscuit.slimefun4.libraries.dough.data.persistent.PersistentDataAPI;
@@ -212,7 +214,7 @@ public final class PlayerDamagedEvents {
             for (int i = 0; i <= rnd; i++) {
                 int rndx = ThreadLocalRandom.current().nextInt(-3, 4);
                 int rndz = ThreadLocalRandom.current().nextInt(-3, 4);
-                player.getWorld().strikeLightningEffect(player.getLocation().clone().add(rndx, 0, rndz));
+                OwnedParticles.lightning(player.getLocation().clone().add(rndx, 0, rndz));
             }
             PersistentDataAPI.remove(player, key);
         }
@@ -238,11 +240,9 @@ public final class PlayerDamagedEvents {
             int rndY = ThreadLocalRandom.current().nextInt(0, 5);
             int rndZ = ThreadLocalRandom.current().nextInt(-25, 26);
             Player p = friend.getPlayer();
-            Location location = p.getLocation().clone().add(rndX, rndY, rndZ);
-            if (p.getWorld().getBlockAt(location).getType() == Material.AIR) {
-                p.teleport(location);
-                p.getWorld().playEffect(friend.getPlayer().getLocation(), Effect.ENDEREYE_LAUNCH, 10);
-            }
+            Location origin = p.getLocation();
+            Location location = origin.clone().add(rndX, rndY, rndZ);
+            OwnedItemPulls.teleportToAirOwned(p, location, origin);
         }
     }
 
@@ -382,7 +382,7 @@ public final class PlayerDamagedEvents {
             for (int i = 0; i <= rnd; i++) {
                 int rndx = ThreadLocalRandom.current().nextInt(-5, 6);
                 int rndz = ThreadLocalRandom.current().nextInt(-5, 6);
-                player.getWorld().strikeLightningEffect(player.getLocation().clone().add(rndx, 0, rndz));
+                OwnedParticles.lightning(player.getLocation().clone().add(rndx, 0, rndz));
             }
             PersistentDataAPI.remove(player, key);
         }

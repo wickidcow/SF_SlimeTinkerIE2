@@ -33,6 +33,12 @@ public final class OwnedParticles {
         execute(location, point -> point.getWorld().playEffect(point, effect, data));
     }
 
+    public static void lightning(Location location) {
+        execute(location, point -> {
+            if (OwnedBlocks.accessible(point)) point.getWorld().strikeLightningEffect(point);
+        });
+    }
+
     private static void execute(Location location, Consumer<Location> effect) {
         SlimeTinker plugin = SlimeTinker.getInstance();
         dispatch(location, Bukkit::isOwnedByCurrentRegion,

@@ -81,9 +81,23 @@ public final class OwnedTargets {
         }
         World world = source.getWorld();
         if (!world.equals(center.getWorld())) return;
-        UUID sourceId = source.getUniqueId();
         BoundingBox bounds = new BoundingBox(center.getX() - range, center.getY() - range, center.getZ() - range,
             center.getX() + range, center.getY() + range, center.getZ() + range);
+        forEachCoOwnedBounds(source, type, bounds, effect);
+    }
+
+    public static <T extends Entity> void forEachCoOwned(Player source, Class<T> type,
+                                                       double range, Consumer<T> effect) {
+        if (!Bukkit.isOwnedByCurrentRegion(source)) {
+            throw new IllegalStateException("Combat discovery outside source owner");
+        }
+        forEachCoOwnedBounds(source, type, source.getBoundingBox().expand(range), effect);
+    }
+
+    private static <T extends Entity> void forEachCoOwnedBounds(Player source, Class<T> type,
+                                                              BoundingBox bounds, Consumer<T> effect) {
+        World world = source.getWorld();
+        UUID sourceId = source.getUniqueId();
         ChunkWindow window = ChunkWindow.covering(bounds);
         Set<UUID> seen = new java.util.HashSet<>();
         Consumer<Entity> visit = entity -> {

@@ -149,6 +149,17 @@ runtime_pins.update({
     "src/main/java/io/github/sefiraat/slimetinker/items/workstations/smeltery/TinkersSmelteryCache.java": "c8eacf1d6ebbe396c10b2b8a42350310e627f8d8",
     "src/main/java/io/github/sefiraat/slimetinker/items/workstations/smeltery/TinkersSmelteryMulti.java": "127edf20b5fad4b77dbcbb46e525e373cc5c0733"
 })
+# Phase 2n: protected target effects and region-owned ability dispatch.
+runtime_pins.update({
+    "src/main/java/io/github/sefiraat/slimetinker/events/EntityDamageEvents.java": "68b90d8b81e869232fb00d056aff676bb0eddf1c",
+    "src/main/java/io/github/sefiraat/slimetinker/events/TickEvents.java": "62ee3f6e6044af105325466bb9dec52758412412",
+    "src/main/java/io/github/sefiraat/slimetinker/events/InteractionEvents.java": "56b03e297d91f7ce0223e667be93b569525a29d4",
+    "src/main/java/io/github/sefiraat/slimetinker/events/PlayerDamagedEvents.java": "edca52fb1e4ba1e47b90c4f7a92670d045b160bb",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedTargets.java": "90cdf8924bc9b5200c67efa37b6b46e2e4252df6",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedBlocks.java": "dd39e08a0cda0a7950980c339c59a034d5f54c42",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/EntityUtils.java": "2563ac89a25602a0b75079b394e4ea8fc46080e8",
+    "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedParticles.java": "de4dc34473fdb388b425e5f7f7900936c4139ef3"
+})
 for path, expected in runtime_pins.items():
     assert blob(Path(path).read_bytes()) == expected, ('Unreviewed runtime change', path)
 assert set(changed) == {PATH, HELPER, CASTS, TRAIL_HELPER} | set(runtime_pins), ('Unexpected production/resource changes', changed)
@@ -164,4 +175,4 @@ for node in before.findall('m:dependencies/m:dependency', ns):
         continue
     matching = [d for d in after.findall('m:dependencies/m:dependency', ns) if d.findtext('m:groupId', namespaces=ns) == group and d.findtext('m:artifactId', namespaces=ns) == artifact]
     assert len(matching) == 1 and ET.tostring(node) == ET.tostring(matching[0]), ('Changed dependency', group, artifact)
-print('Pinned historical item presentation and reviewed scheduler phases 1, 2a, 2b, 2c, 2d, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 2l and 2m; identities, resources, dependencies and credits retained.')
+print('Pinned historical item presentation and reviewed scheduler phases 1, 2a, 2b, 2c, 2d, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 2l, 2m and 2n; identities, resources, dependencies and credits retained.')

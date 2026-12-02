@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -20,6 +21,25 @@ VERSION = "2.0.8"
 PLAYER_A = "11111111-1111-3111-8111-111111111111"
 PLAYER_B = "22222222-2222-3222-8222-222222222222"
 ROOT = Path(__file__).resolve().parents[1]
+PROBE_SPEC = importlib.util.spec_from_file_location("native_folia_probe", ROOT / "tests/native-folia/run_probe.py")
+PROBE = importlib.util.module_from_spec(PROBE_SPEC)
+PROBE_SPEC.loader.exec_module(PROBE)
+
+# These scheduler messages are the native Folia 26.3 scheduler formats, rather
+# than Bukkit's "Task #N" format. Even a later error must override every PASS.
+RUNTIME_ERRORS = (
+    "Entity task for SlimeTinker v2.0.8 generated an exception",
+    "Global task for SlimeTinker v2.0.8 generated an exception",
+    "Location task for SlimeTinker v2.0.8 in world tinker-folia-probe at -4, 128 generated an exception",
+    "Async task for SlimeTinker v2.0.8 generated an exception",
+    "Task #127 for SlimeTinker v2.0.8 generated an exception",
+    "Error occurred while enabling SlimeTinker v2.0.8 (Is it up to date?)",
+    "Error occurred while disabling SlimeTinker v2.0.8",
+    "Could not pass event PlayerInteractEvent to SlimeTinker v2.0.8",
+    "Thread failed main thread check: Cannot read world asynchronously",
+    "DOCTOR_MONITOR_FAILED inventory changed",
+    "TINKER_FOLIA_PROBE_FAIL region owner task failed",
+)
 
 
 def metadata():
@@ -336,6 +356,16 @@ class EvidenceTests(unittest.TestCase):
             with self.subTest(replacement=replacement), self.assertRaises(gate.GateError):
                 self.verify()
 
+    def test_lapis_receipt_counts_cannot_hide_a_missing_player(self):
+        for boot in ("seed", "restart"):
+            path = self.evidence / f"folia/{boot}.log"
+            original = path.read_text()
+            for replacement in (PLAYER_A, "33333333-3333-3333-8333-333333333333"):
+                write(path, original.replace(f"LAPIS_DROPS_PASS {PLAYER_B}", f"LAPIS_DROPS_PASS {replacement}"))
+                with self.subTest(boot=boot, replacement=replacement), self.assertRaisesRegex(gate.GateError, "both verified players"):
+                    self.verify()
+            write(path, original)
+
     def test_counts_cannot_hide_missing_swap_mode_or_temporary_region(self):
         path = self.evidence / "folia/seed.log"
         original = path.read_text()
@@ -349,6 +379,22 @@ class EvidenceTests(unittest.TestCase):
     def test_native_failure_receipt_wins_over_pass(self):
         write(self.evidence / "folia/FAIL.txt", "later failure")
         with self.assertRaisesRegex(gate.GateError, "failure receipt"):
+            self.verify()
+
+    def test_native_scheduler_or_shutdown_exception_blocks_even_with_all_receipts(self):
+        for boot in ("seed", "restart"):
+            path = self.evidence / f"folia/{boot}.log"
+            original = path.read_text()
+            for error in RUNTIME_ERRORS:
+                write(path, original + "[12:34:56 ERROR]: " + error + "\n")
+                with self.subTest(boot=boot, error=error), self.assertRaisesRegex(gate.GateError, "runtime failure"):
+                    self.verify()
+            write(path, original)
+
+    def test_paper_scheduler_exception_also_blocks_publication(self):
+        path = self.evidence / "paper-26.3/smoke/second.normalized.log"
+        write(path, path.read_text() + "Task #127 for SlimeTinker v2.0.8 generated an exception\n")
+        with self.assertRaisesRegex(gate.GateError, "runtime failure"):
             self.verify()
 
     def test_java22_preview_and_embedded_core_or_probe_block(self):
@@ -428,6 +474,20 @@ class WorkflowPolicyTests(unittest.TestCase):
         self.assertNotIn("mvn ", publication)
         self.assertNotIn("--clobber", workflow)
         self.assertEqual(8, workflow.count("digest-mismatch: error"))
+
+
+class NativeRuntimeGuardTests(unittest.TestCase):
+    def test_native_harness_rejects_each_exception_after_pass(self):
+        for error in RUNTIME_ERRORS:
+            with self.subTest(error=error), self.assertRaisesRegex(RuntimeError, "runtime ownership or plugin error"):
+                PROBE.require_clean_runtime(folia_log(False) + error + "\n")
+
+    def test_deliberate_partial_swap_warning_is_not_a_runtime_failure(self):
+        output = (folia_log(False) + "[WARN]: [SlimeTinker] Mixed Metal swap stopped after a partial move: "
+                  "the second move and guarded return were refused, or an entity moved away. "
+                  "No forced return was attempted.\n")
+        PROBE.require_clean_runtime(output)
+        self.assertIsNone(gate.RUNTIME_FAILURE.search(output))
 
 
 if __name__ == "__main__":

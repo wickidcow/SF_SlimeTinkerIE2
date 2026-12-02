@@ -14,9 +14,21 @@ import urllib.request
 import uuid
 import zipfile
 
+# Folia does not use Bukkit's numbered task exception message. Keep all four
+# native scheduler formats fatal, including errors logged during shutdown.
+RUNTIME_FAILURE = re.compile(
+    r"TINKER_FOLIA_PROBE_FAIL|DOCTOR_MONITOR_FAILED|Thread failed main thread check|"
+    r"Error occurred while (?:enabling|disabling) SlimeTinker|"
+    r"Could not pass event .* to SlimeTinker|"
+    r"(?:Task #\d+|(?:Async|Entity|Global|Location) task) for SlimeTinker\b[^\r\n]*generated an exception"
+)
+
 def require(condition, message):
     if not condition:
         raise RuntimeError(message)
+
+def require_clean_runtime(output):
+    require(not RUNTIME_FAILURE.search(output), "runtime ownership or plugin error")
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -203,8 +215,7 @@ def boot(root, plugins, stage, port, client_script):
     require(output.count("DOCTOR_MONITOR_VERIFIED") == 1, "real-player Doctor inventory identity proof missing")
     if stage == "seed":
         require(output.count("TINKER_FOLIA_ITEM_PASS") == 1, "item conservation receipt missing")
-    require("TINKER_FOLIA_PROBE_FAIL" not in output, "failure marker")
-    require(not re.search(r"Error occurred while enabling SlimeTinker|Could not pass event .* to SlimeTinker|Thread failed main thread check", output), "runtime ownership or plugin error")
+    require_clean_runtime(output)
     return (proof / "PASS.txt").read_text()
 
 if __name__ == "__main__":

@@ -2,6 +2,8 @@ package io.github.sefiraat.slimetinker.items.workstations.smeltery;
 
 import io.github.mooy1.infinitylib.machines.TickingMenuBlock;
 import io.github.sefiraat.slimetinker.items.Materials;
+import io.github.sefiraat.slimetinker.SlimeTinker;
+import io.github.sefiraat.slimetinker.utils.OwnedBlocks;
 import io.github.sefiraat.slimetinker.utils.GUIItems;
 import io.github.sefiraat.slimetinker.utils.ThemeUtils;
 import io.github.thebusybiscuit.slimefun4.api.items.ItemGroup;
@@ -12,6 +14,7 @@ import me.mrCookieSlime.CSCoreLibPlugin.Configuration.Config;
 import me.mrCookieSlime.Slimefun.api.BlockStorage;
 import me.mrCookieSlime.Slimefun.api.inventory.BlockMenu;
 import me.mrCookieSlime.Slimefun.api.inventory.BlockMenuPreset;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
@@ -21,6 +24,8 @@ import org.bukkit.inventory.ItemStack;
 import javax.annotation.Nonnull;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class TinkersSmeltery extends TickingMenuBlock {
 
@@ -37,7 +42,7 @@ public class TinkersSmeltery extends TickingMenuBlock {
     private static final int[] BACKGROUND_INPUT_SLOTS = {0, 1, 2, 9, 11, 18, 19, 20};
     private static final int[] BACKGROUND_CAST_SLOTS = {3, 4, 5, 12, 14, 21, 22, 23};
     private static final int[] BACKGROUND_OUTPUT_SLOTS = {6, 7, 8, 15, 17, 24, 25, 26};
-    private final Map<Location, TinkersSmelteryCache> caches = new HashMap<>();
+    private final Map<Location, TinkersSmelteryCache> caches = new ConcurrentHashMap<>();
 
     public TinkersSmeltery(ItemGroup itemGroup, SlimefunItemStack item, RecipeType recipeType, ItemStack[] recipe) {
         super(itemGroup, item, recipeType, recipe);
@@ -45,10 +50,11 @@ public class TinkersSmeltery extends TickingMenuBlock {
 
     @Override
     protected void tick(Block block, BlockMenu blockMenu) {
-        TinkersSmelteryCache cache = TinkersSmeltery.this.caches.get(block.getLocation());
-        if (cache != null) {
-            cache.process(false);
-        }
+        Location location = block.getLocation();
+        if (!OwnedBlocks.accessible(location)) return;
+        if (BlockStorage.getInventory(location) != blockMenu) return;
+        TinkersSmelteryCache cache = initialize(blockMenu, location);
+        cache.process(false);
     }
 
     @Override
@@ -100,25 +106,39 @@ public class TinkersSmeltery extends TickingMenuBlock {
     @Override
     protected void onNewInstance(@Nonnull BlockMenu menu, @Nonnull Block b) {
         super.onNewInstance(menu, b);
-        TinkersSmelteryCache cache = new TinkersSmelteryCache(menu);
-
-        String lavaLevel = BlockStorage.getLocationInfo(menu.getLocation(), TinkersSmelteryCache.LAVA_LEVEL_BS);
-        if (lavaLevel != null) {
-            cache.setLevelLava(Integer.parseInt(lavaLevel));
+        Location location = b.getLocation();
+        if (OwnedBlocks.accessible(location)) {
+            initialize(menu, location);
+        } else {
+            // Core may instantiate menus before a region owns them. Never process
+            // input from that callback; validate the exact menu on its owner.
+            SlimeTinker plugin = SlimeTinker.getInstance();
+            Bukkit.getRegionScheduler().execute(plugin, location, () -> {
+                if (plugin.isEnabled() && OwnedBlocks.accessible(location)
+                    && BlockStorage.getInventory(location) == menu) {
+                    initialize(menu, location);
+                }
+            });
         }
+    }
 
-        Config c = BlockStorage.getLocationInfo(menu.getLocation());
+    private TinkersSmelteryCache initialize(BlockMenu menu, Location location) {
+        if (!OwnedBlocks.accessible(location)) throw new IllegalStateException("Smeltery cache outside owner");
+        TinkersSmelteryCache previous = caches.get(location);
+        if (previous != null && previous.belongsTo(menu)) return previous;
 
+        // Decode the complete saved tank before installing handlers or consuming input.
+        String lava = BlockStorage.getLocationInfo(location, TinkersSmelteryCache.LAVA_LEVEL_BS);
+        Config c = BlockStorage.getLocationInfo(location);
+        Map<String, String> stored = new LinkedHashMap<>();
         for (String key : c.getKeys()) {
-            if (key.startsWith(TinkersSmelteryCache.METAL_LEVEL_PREFIX)) {
-                String id = key.replace(TinkersSmelteryCache.METAL_LEVEL_PREFIX, "");
-                int amount = Integer.parseInt(c.getString(key));
-                cache.getTankContent().put(id, amount);
-            }
+            if (key.startsWith(TinkersSmelteryCache.METAL_LEVEL_PREFIX)) stored.put(key, c.getString(key));
         }
-
-        caches.put(b.getLocation(), cache);
-        menu.addMenuOpeningHandler((player -> validateMultiblock(menu, player)));
+        TinkersSmelteryCache.SavedTank saved = TinkersSmelteryCache.decode(lava, stored);
+        TinkersSmelteryCache cache = new TinkersSmelteryCache(menu, saved);
+        caches.put(location, cache);
+        menu.addMenuOpeningHandler(player -> validateMultiblock(menu, player));
+        return cache;
     }
 
     private void validateMultiblock(BlockMenu blockMenu, Player player) {
@@ -132,9 +152,13 @@ public class TinkersSmeltery extends TickingMenuBlock {
         blockMapMaster.put(Materials.SMELTERY_CONTROLLER.getItemId(), 1);
 
         Location controllerLoc = blockMenu.getLocation();
-        Block b = controllerLoc.getBlock();
-        Map<String, Integer> blockMapXY = getBlockMapXY(b);
-        Map<String, Integer> blockMapZY = getBlockMapZY(b);
+        if (!Bukkit.isOwnedByCurrentRegion(player) || !OwnedBlocks.accessible(controllerLoc)) {
+            player.sendMessage(ThemeUtils.WARNING + "The smeltery must be in your current region.");
+            blockMenu.close();
+            return;
+        }
+        Map<String, Integer> blockMapXY = getBlockMap(controllerLoc, true);
+        Map<String, Integer> blockMapZY = getBlockMap(controllerLoc, false);
 
         if (!blockMapXY.equals(blockMapMaster) && !blockMapZY.equals(blockMapMaster)) {
             player.sendMessage(ThemeUtils.WARNING + "This multiblock has not been setup correctly.");
@@ -143,38 +167,16 @@ public class TinkersSmeltery extends TickingMenuBlock {
 
     }
 
-    private Map<String, Integer> getBlockMapXY(Block b) {
-        Map<String, Integer> blockMapXY = new HashMap<>();
-        for (int x = -1; x <= 1; x++) {
+    private Map<String, Integer> getBlockMap(Location center, boolean spanX) {
+        Map<String, Integer> counts = new HashMap<>();
+        for (int lateral = -1; lateral <= 1; lateral++) {
             for (int y = -1; y <= 1; y++) {
-                String id = BlockStorage.getLocationInfo(b.getRelative(x, y, 0).getLocation(), "id");
-                if (id != null) {
-                    if (blockMapXY.containsKey(id)) {
-                        blockMapXY.put(id, blockMapXY.get(id) + 1);
-                    } else {
-                        blockMapXY.put(id, 1);
-                    }
-                }
+                Location point = center.clone().add(spanX ? lateral : 0, y, spanX ? 0 : lateral);
+                if (!OwnedBlocks.accessible(point)) return Map.of();
+                String id = BlockStorage.getLocationInfo(point, "id");
+                if (id != null) counts.merge(id, 1, Integer::sum);
             }
         }
-        return blockMapXY;
+        return counts;
     }
-
-    private Map<String, Integer> getBlockMapZY(Block b) {
-        Map<String, Integer> blockMapZY = new HashMap<>();
-        for (int z = -1; z <= 1; z++) {
-            for (int y = -1; y <= 1; y++) {
-                String id = BlockStorage.getLocationInfo(b.getRelative(0, y, z).getLocation(), "id");
-                if (id != null) {
-                    if (blockMapZY.containsKey(id)) {
-                        blockMapZY.put(id, blockMapZY.get(id) + 1);
-                    } else {
-                        blockMapZY.put(id, 1);
-                    }
-                }
-            }
-        }
-        return blockMapZY;
-    }
-
 }

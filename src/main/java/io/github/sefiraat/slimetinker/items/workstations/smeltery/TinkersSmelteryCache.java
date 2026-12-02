@@ -9,11 +9,13 @@ import io.github.sefiraat.slimetinker.items.tinkermaterials.recipes.CastResult;
 import io.github.sefiraat.slimetinker.items.tinkermaterials.recipes.MoltenResult;
 import io.github.sefiraat.slimetinker.utils.GUIItems;
 import io.github.sefiraat.slimetinker.utils.ItemUtils;
+import io.github.sefiraat.slimetinker.utils.OwnedBlocks;
 import io.github.sefiraat.slimetinker.utils.ThemeUtils;
 import me.mrCookieSlime.CSCoreLibPlugin.Configuration.Config;
 import me.mrCookieSlime.CSCoreLibPlugin.general.Inventory.ClickAction;
 import me.mrCookieSlime.Slimefun.api.BlockStorage;
 import me.mrCookieSlime.Slimefun.api.inventory.BlockMenu;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -36,28 +38,49 @@ public final class TinkersSmelteryCache extends AbstractCache {
     private final Map<String, Integer> tankContent = new LinkedHashMap<>();
     private int levelLava;
 
-    public TinkersSmelteryCache(BlockMenu blockMenu) {
+    record SavedTank(int lava, Map<String, Integer> metals) {}
+
+    static SavedTank decode(String lava, Map<String, String> stored) {
+        Map<String, Integer> metals = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : stored.entrySet()) {
+            if (entry.getKey().startsWith(METAL_LEVEL_PREFIX)) {
+                metals.put(entry.getKey().substring(METAL_LEVEL_PREFIX.length()), Integer.parseInt(entry.getValue()));
+            }
+        }
+        return new SavedTank(lava == null ? 0 : Integer.parseInt(lava), metals);
+    }
+
+    public TinkersSmelteryCache(BlockMenu blockMenu, SavedTank saved) {
         super(blockMenu);
-        process(true);
+        levelLava = saved.lava();
+        tankContent.putAll(saved.metals());
 
         blockMenu.addItem(TinkersSmeltery.PURGE_BUTTON, GUIItems.MENU_PURGE);
         blockMenu.addMenuClickHandler(TinkersSmeltery.PURGE_BUTTON, (player, i, itemStack, clickAction) -> {
-            clickPurge(clickAction);
+            if (canAccess(player)) clickPurge(clickAction);
             return false;
         });
 
         blockMenu.addItem(TinkersSmeltery.ALLOY_BUTTON, GUIItems.MENU_ALLOY);
         blockMenu.addMenuClickHandler(TinkersSmeltery.ALLOY_BUTTON, (player, i, itemStack, clickAction) -> {
-            clickAlloy();
+            if (canAccess(player)) clickAlloy();
             return false;
         });
 
         blockMenu.addItem(TinkersSmeltery.POUR_BUTTON, GUIItems.MENU_POUR);
         blockMenu.addMenuClickHandler(TinkersSmeltery.POUR_BUTTON, (player, i, itemStack, clickAction) -> {
-            clickPour(player);
+            if (canAccess(player)) clickPour(player);
             return false;
         });
 
+    }
+
+    boolean belongsTo(BlockMenu menu) { return blockMenu == menu; }
+
+    private boolean canAccess(Player player) {
+        Location point = blockMenu.getLocation();
+        return Bukkit.isOwnedByCurrentRegion(player) && OwnedBlocks.accessible(point)
+            && BlockStorage.getInventory(point) == blockMenu;
     }
 
     public void input() {
@@ -106,6 +129,8 @@ public final class TinkersSmelteryCache extends AbstractCache {
     }
 
     public void process(boolean first) {
+        Location point = blockMenu.getLocation();
+        if (!OwnedBlocks.accessible(point) || BlockStorage.getInventory(point) != blockMenu) return;
         input();
         updateView();
         if (!first) {
@@ -138,7 +163,7 @@ public final class TinkersSmelteryCache extends AbstractCache {
 
             blockMenu.replaceExistingItem(TinkersSmeltery.METAL_INFO, GUIItems.menuMetalInfo(metalPercent, metalLevel, METALS_MAX, tankContent));
             blockMenu.addMenuClickHandler(TinkersSmeltery.METAL_INFO, (player, i, itemStack, clickAction) -> {
-                clickMetalTank();
+                if (canAccess(player)) clickMetalTank();
                 return false;
             });
         }

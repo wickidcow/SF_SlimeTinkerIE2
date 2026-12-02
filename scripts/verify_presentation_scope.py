@@ -143,6 +143,12 @@ runtime_pins.update({
     "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedParticles.java": "5bf2131477e7d8b75e6b3d0a852885f172593c25",
     "src/main/java/io/github/sefiraat/slimetinker/utils/OwnedTargets.java": "33c53ddee933312bfe114c62defeca83b6f6be83"
 })
+# Phase 2m: smeltery hydration and protected multiblock lifecycle.
+runtime_pins.update({
+    "src/main/java/io/github/sefiraat/slimetinker/items/workstations/smeltery/TinkersSmeltery.java": "50ce76b6de893a79e53c37b492525469f3155462",
+    "src/main/java/io/github/sefiraat/slimetinker/items/workstations/smeltery/TinkersSmelteryCache.java": "c8eacf1d6ebbe396c10b2b8a42350310e627f8d8",
+    "src/main/java/io/github/sefiraat/slimetinker/items/workstations/smeltery/TinkersSmelteryMulti.java": "127edf20b5fad4b77dbcbb46e525e373cc5c0733"
+})
 for path, expected in runtime_pins.items():
     assert blob(Path(path).read_bytes()) == expected, ('Unreviewed runtime change', path)
 assert set(changed) == {PATH, HELPER, CASTS, TRAIL_HELPER} | set(runtime_pins), ('Unexpected production/resource changes', changed)
@@ -158,4 +164,4 @@ for node in before.findall('m:dependencies/m:dependency', ns):
         continue
     matching = [d for d in after.findall('m:dependencies/m:dependency', ns) if d.findtext('m:groupId', namespaces=ns) == group and d.findtext('m:artifactId', namespaces=ns) == artifact]
     assert len(matching) == 1 and ET.tostring(node) == ET.tostring(matching[0]), ('Changed dependency', group, artifact)
-print('Pinned historical item presentation and reviewed scheduler phases 1, 2a, 2b, 2c, 2d, 2e, 2f, 2g, 2h, 2i, 2j, 2k and 2l; identities, resources, dependencies and credits retained.')
+print('Pinned historical item presentation and reviewed scheduler phases 1, 2a, 2b, 2c, 2d, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 2l and 2m; identities, resources, dependencies and credits retained.')

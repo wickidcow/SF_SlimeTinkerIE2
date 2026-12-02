@@ -2,16 +2,18 @@ package io.github.sefiraat.slimetinker.items.workstations.smeltery;
 
 import io.github.sefiraat.slimetinker.items.Materials;
 import io.github.sefiraat.slimetinker.utils.ThemeUtils;
+import io.github.sefiraat.slimetinker.utils.OwnedBlocks;
 import io.github.thebusybiscuit.slimefun4.api.items.ItemGroup;
 import io.github.thebusybiscuit.slimefun4.api.items.SlimefunItemStack;
 import io.github.thebusybiscuit.slimefun4.api.recipes.RecipeType;
 import io.github.thebusybiscuit.slimefun4.core.attributes.NotPlaceable;
 import io.github.thebusybiscuit.slimefun4.core.handlers.ItemUseHandler;
-import io.github.thebusybiscuit.slimefun4.implementation.Slimefun;
 import io.github.thebusybiscuit.slimefun4.implementation.items.SimpleSlimefunItem;
 import io.github.thebusybiscuit.slimefun4.libraries.dough.protection.Interaction;
 import me.mrCookieSlime.Slimefun.api.BlockStorage;
 import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.block.BlockFace;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -46,27 +48,27 @@ public class TinkersSmelteryMulti extends SimpleSlimefunItem<ItemUseHandler> imp
             }
 
             Player player = event.getPlayer();
-            Block center = event.getClickedBlock().get()
-                .getRelative(event.getClickedFace())
-                .getRelative(0, 1, 0);
+            BlockFace face = event.getClickedFace();
+            Location center = event.getClickedBlock().get().getLocation()
+                .add(face.getModX(), face.getModY() + 1, face.getModZ());
 
-            Block[] blocks = getTargetBlocks(center, player);
+            Location[] points = getTargetBlocks(center, player);
             SlimefunItemStack[] layout = getLayout();
 
-            for (Block block : blocks) {
-                if (!block.isEmpty()) {
+            for (Location point : points) {
+                if (!OwnedBlocks.allowed(player, point, Interaction.PLACE_BLOCK)) {
+                    player.sendMessage(ThemeUtils.WARNING + "You cannot build the Tinker's Smeltery here.");
+                    return;
+                }
+                if (!point.getBlock().isEmpty()) {
                     player.sendMessage(ThemeUtils.WARNING + "The Tinker's Smeltery needs a clear 3x3 vertical space.");
                     return;
                 }
 
-                if (!Slimefun.getProtectionManager().hasPermission(player, block.getLocation(), Interaction.PLACE_BLOCK)) {
-                    player.sendMessage(ThemeUtils.WARNING + "You cannot build the Tinker's Smeltery here.");
-                    return;
-                }
             }
 
-            for (int i = 0; i < blocks.length; i++) {
-                placeSlimefunBlock(blocks[i], layout[i]);
+            for (int i = 0; i < points.length; i++) {
+                placeSlimefunBlock(points[i].getBlock(), layout[i]);
             }
 
             if (player.getGameMode() != GameMode.CREATIVE) {
@@ -77,8 +79,8 @@ public class TinkersSmelteryMulti extends SimpleSlimefunItem<ItemUseHandler> imp
     }
 
     @Nonnull
-    private static Block[] getTargetBlocks(@Nonnull Block center, @Nonnull Player player) {
-        Block[] blocks = new Block[9];
+    private static Location[] getTargetBlocks(@Nonnull Location center, @Nonnull Player player) {
+        Location[] blocks = new Location[9];
         Vector direction = player.getLocation().getDirection();
         boolean spanX = Math.abs(direction.getZ()) >= Math.abs(direction.getX());
         int index = 0;
@@ -89,8 +91,8 @@ public class TinkersSmelteryMulti extends SimpleSlimefunItem<ItemUseHandler> imp
             for (int column = 0; column < 3; column++) {
                 int lateral = column - 1;
                 blocks[index++] = spanX
-                    ? center.getRelative(lateral, yOffset, 0)
-                    : center.getRelative(0, yOffset, lateral);
+                    ? center.clone().add(lateral, yOffset, 0)
+                    : center.clone().add(0, yOffset, lateral);
             }
         }
 

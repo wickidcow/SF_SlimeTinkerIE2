@@ -101,11 +101,7 @@ public final class TickEvents {
     public static void binderTwistingVine(EventFriend friend) {
         Player player = friend.getPlayer();
         Location origin = player.getLocation();
-        for (Entity entity : player.getNearbyEntities(5, 5, 5)) {
-            if (entity instanceof Item item) {
-                OwnedItemPulls.pull(player, item, 5, origin, true);
-            }
-        }
+        OwnedTargets.forEachNearby(player, Item.class, 5, item -> OwnedItemPulls.pullOwned(item, origin, true));
     }
 
     public static void rodTin(EventFriend friend) {
@@ -162,11 +158,11 @@ public final class TickEvents {
     public static void rodMagnesium(EventFriend friend) {
         Player player = friend.getPlayer();
         Location origin = player.getLocation();
-        for (Entity entity : player.getNearbyEntities(10, 10, 10)) {
-            if (entity instanceof Item item && ThreadLocalRandom.current().nextInt(1, 3) == 1) {
-                OwnedItemPulls.pull(player, item, 10, origin, false);
+        OwnedTargets.forEachNearby(player, Item.class, 10, item -> {
+            if (ThreadLocalRandom.current().nextInt(1, 3) == 1) {
+                OwnedItemPulls.pullOwned(item, origin, false);
             }
-        }
+        });
     }
 
     public static void headTin(EventFriend friend) {
@@ -260,11 +256,7 @@ public final class TickEvents {
     public static void rodSingMagnesium(EventFriend friend) {
         Player player = friend.getPlayer();
         Location origin = player.getLocation();
-        for (Entity entity : player.getNearbyEntities(10, 10, 10)) {
-            if (entity instanceof Item item) {
-                OwnedItemPulls.pull(player, item, 10, origin, true);
-            }
-        }
+        OwnedTargets.forEachNearby(player, Item.class, 10, item -> OwnedItemPulls.pullOwned(item, origin, true));
     }
 
     public static void headSingTin(EventFriend friend) {
@@ -278,12 +270,8 @@ public final class TickEvents {
 
     public static void rodMagic(EventFriend friend) {
         Player player = friend.getPlayer();
-        for (Entity entity : player.getNearbyEntities(10, 10, 10)) {
-            if (entity instanceof LivingEntity living) {
-                OwnedTargets.nearby(player, living, 10, target ->
-                    target.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, SlimeTinker.RUNNABLE_TICK_RATE + 5, 0)));
-            }
-        }
+        OwnedTargets.forEachNearby(player, LivingEntity.class, 10, target ->
+            target.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, SlimeTinker.RUNNABLE_TICK_RATE + 5, 0)));
     }
 
     public static void rodSingIron(EventFriend friend) {
@@ -293,15 +281,11 @@ public final class TickEvents {
     public static void rodMythril(EventFriend friend) {
         Player player = friend.getPlayer();
         Location origin = player.getLocation();
-        for (Entity entity : player.getNearbyEntities(5, 5, 5)) {
-            if (entity instanceof Monster monster) {
-                OwnedTargets.nearby(player, monster, 5, target -> {
-                    if (target.getType() != EntityType.WITHER && target.getType() != EntityType.ENDER_DRAGON) {
-                        EntityUtils.push(target, origin, 0.2);
-                    }
-                });
+        OwnedTargets.forEachNearby(player, Monster.class, 5, target -> {
+            if (target.getType() != EntityType.WITHER && target.getType() != EntityType.ENDER_DRAGON) {
+                EntityUtils.push(target, origin, 0.2);
             }
-        }
+        });
     }
 
     public static void rodSingZinc(EventFriend friend) {
@@ -391,11 +375,7 @@ public final class TickEvents {
     public static void gambesonTwistingWines(EventFriend friend) {
         Player player = friend.getPlayer();
         Location origin = player.getLocation();
-        for (Entity entity : player.getNearbyEntities(5, 5, 5)) {
-            if (entity instanceof Item item) {
-                OwnedItemPulls.pull(player, item, 5, origin, true);
-            }
-        }
+        OwnedTargets.forEachNearby(player, Item.class, 5, item -> OwnedItemPulls.pullOwned(item, origin, true));
     }
 
     public static void linksGold(EventFriend friend) {
@@ -404,14 +384,10 @@ public final class TickEvents {
 
     private static void pacifyNearbyPiglins(Player player) {
         String ownerId = player.getUniqueId().toString();
-        for (Entity entity : player.getNearbyEntities(5, 5, 5)) {
-            if (entity instanceof Piglin piglin) {
-                OwnedTargets.nearby(player, piglin, 5, target -> {
-                    PersistentDataAPI.setString(target, Keys.ARMOUR_HAPPY_PIGLIN, ownerId);
-                    target.setTarget(null);
-                });
-            }
-        }
+        OwnedTargets.forEachNearby(player, Piglin.class, 5, target -> {
+            PersistentDataAPI.setString(target, Keys.ARMOUR_HAPPY_PIGLIN, ownerId);
+            target.setTarget(null);
+        });
     }
 
     public static void plateAluBronze(EventFriend friend) {
@@ -461,11 +437,9 @@ public final class TickEvents {
         if (friend.getBrightBurn() >= 4) {
             Player player = friend.getPlayer();
             Location origin = player.getLocation();
-            for (Entity entity : player.getNearbyEntities(5, 5, 5)) {
-                if (entity instanceof Monster monster && !(entity instanceof Boss)) {
-                    OwnedTargets.nearby(player, monster, 5, target -> EntityUtils.push(target, origin, 0.3));
-                }
-            }
+            OwnedTargets.forEachNearby(player, Monster.class, 5, target -> {
+                if (!(target instanceof Boss)) EntityUtils.push(target, origin, 0.3);
+            });
         }
     }
 
@@ -531,11 +505,7 @@ public final class TickEvents {
         if (range > 0) {
             Player player = friend.getPlayer();
             Location origin = player.getLocation();
-            for (Entity entity : player.getNearbyEntities(range, range, range)) {
-                if (entity instanceof Item item) {
-                    OwnedItemPulls.pull(player, item, range, origin, false);
-                }
-            }
+            OwnedTargets.forEachNearby(player, Item.class, range, item -> OwnedItemPulls.pullOwned(item, origin, false));
         }
     }
 
@@ -584,11 +554,7 @@ public final class TickEvents {
     public static void plateCorBronze(EventFriend friend) {
         if (GeneralUtils.testChance(1, 5)) {
             Player player = friend.getPlayer();
-            for (Entity entity : player.getNearbyEntities(2, 2, 2)) {
-                if (entity instanceof Mob mob) {
-                    OwnedTargets.nearby(player, mob, 2, target -> target.setFireTicks(100));
-                }
-            }
+            OwnedTargets.forEachNearby(player, Mob.class, 2, target -> target.setFireTicks(100));
         }
     }
 
@@ -651,12 +617,8 @@ public final class TickEvents {
     public static void linksSingMagnesium(EventFriend friend) {
         increaseEffect(PotionEffectType.NIGHT_VISION, friend.getPotionEffects());
         Player player = friend.getPlayer();
-        for (Entity entity : player.getNearbyEntities(10, 10, 10)) {
-            if (entity instanceof Mob mob) {
-                OwnedTargets.nearby(player, mob, 10, target ->
-                    target.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, 100, 0)));
-            }
-        }
+        OwnedTargets.forEachNearby(player, Mob.class, 10, target ->
+            target.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, 100, 0)));
     }
 
     public static void plateSingTin(EventFriend friend) {
